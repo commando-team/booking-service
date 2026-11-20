@@ -6,11 +6,11 @@ namespace API.Repositories;
 public interface IBookingRepository
 {
     Task<Booking?> GetByIdAsync(Guid bookingId);
-    
+
     Task AddAsync(Booking booking);
-    
+
     Task<Booking?> GetByTimeSpanAsync(Guid resourceId, DateTimeOffset from, DateTimeOffset to);
-    
+
     Task<IReadOnlyList<Booking>> GetActiveBookingsByResourceIdsAsync(
         IEnumerable<Guid> resourceIds,
         DateTimeOffset from,
@@ -18,6 +18,6 @@ public interface IBookingRepository
     );
 
     Task UpdateStatusAsync(Guid bookingId, BookingStatus status);
-    
+
     Task DeleteAsync(Guid bookingId);
 }

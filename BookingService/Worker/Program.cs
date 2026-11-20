@@ -11,8 +11,8 @@ BsonSerializer.RegisterSerializer(new GuidSerializer(GuidRepresentation.Standard
 
 var builder = WebApplication.CreateBuilder(args);
 
-var connectionString = builder.Configuration.GetConnectionString("Mongo") 
-                       ?? builder.Configuration["ConnectionStrings:Mongo"] 
+var connectionString = builder.Configuration.GetConnectionString("Mongo")
+                       ?? builder.Configuration["ConnectionStrings:Mongo"]
                        ?? "mongodb://localhost:27017";
 
 builder.Services.AddSingleton<IMongoDatabase>(_ => new MongoClient(connectionString).GetDatabase("booking-service"));

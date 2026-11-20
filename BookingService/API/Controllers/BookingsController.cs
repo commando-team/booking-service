@@ -14,9 +14,9 @@ public class BookingsController(IBookingService bookingService) : ControllerBase
     public async Task<IActionResult> CreateBooking([FromBody] CreateBookingRequest request)
     {
         var id = await bookingService.CreateBooking(request.ResourceId, request.From, request.To);
-        return CreatedAtRoute(nameof(GetBookingById), new {id = id}, id);
+        return CreatedAtRoute(nameof(GetBookingById), new { id = id }, id);
     }
-    
+
     [HttpGet("{id:guid}", Name = nameof(GetBookingById))]
     public async Task<ActionResult<GetBookingResponse>> GetBookingById(Guid id)
     {
@@ -31,14 +31,14 @@ public class BookingsController(IBookingService bookingService) : ControllerBase
             booking.Confirmed)
         );
     }
-    
+
     [HttpPost("{id:guid}")]
     public async Task<IActionResult> ConfirmBooking(Guid id)
     {
         await bookingService.ConfirmBooking(id);
         return Ok();
     }
-    
+
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> CancelBooking(Guid id)
     {

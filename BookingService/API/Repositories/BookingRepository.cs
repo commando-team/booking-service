@@ -8,7 +8,7 @@ public class BookingRepository(IMongoDatabase db) : IBookingRepository
 {
     private const string CollectionName = "bookings";
     private readonly IMongoCollection<Booking> _collection = db.GetCollection<Booking>(CollectionName);
-    
+
     public async Task<Booking?> GetByIdAsync(Guid bookingId)
     {
         return await _collection.Find(b => b.Id == bookingId).FirstOrDefaultAsync();
@@ -21,15 +21,15 @@ public class BookingRepository(IMongoDatabase db) : IBookingRepository
 
     public async Task<Booking?> GetByTimeSpanAsync(Guid resourceId, DateTimeOffset from, DateTimeOffset to)
     {
-        return await _collection.Find(b => 
+        return await _collection.Find(b =>
             b.ResourceId == resourceId &&
             b.Status != BookingStatus.Cancelled &&
             b.Status != BookingStatus.AutoCancelled &&
-            b.From < to && 
+            b.From < to &&
             b.To > from
         ).FirstOrDefaultAsync();
     }
-    
+
     public async Task<IReadOnlyList<Booking>> GetActiveBookingsByResourceIdsAsync(
         IEnumerable<Guid> resourceIds,
         DateTimeOffset from,

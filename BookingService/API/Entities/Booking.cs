@@ -8,12 +8,12 @@ public class Booking
 {
     [BsonId]
     public Guid Id { get; private set; }
-    
+
     public Guid ResourceId { get; private set; }
     public Guid UserId { get; private set; }
     public DateTimeOffset From { get; private set; }
     public DateTimeOffset To { get; private set; }
-    
+
     [BsonRepresentation(BsonType.String)]
     public BookingStatus Status { get; private set; }
 
@@ -29,9 +29,9 @@ public class Booking
         To = to;
         Status = status;
     }
-    
+
     public Booking(Guid resourceId, Guid userId, DateTimeOffset from, DateTimeOffset to)
-        : this(Guid.NewGuid(), resourceId, userId, from, to, BookingStatus.Pending) {}
+        : this(Guid.NewGuid(), resourceId, userId, from, to, BookingStatus.Pending) { }
 
     public void Confirm()
     {

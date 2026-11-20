@@ -10,12 +10,12 @@ public interface IResourceRepository
         int page,
         int pageSize
     );
-    
+
     Task<BookableResource?> GetByIdAsync(Guid id);
-    
+
     Task AddAsync(BookableResource resource);
-    
+
     Task UpdateAsync(BookableResource resource);
-    
+
     Task DeleteAsync(Guid id);
 }

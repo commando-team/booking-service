@@ -50,7 +50,7 @@ public class ResourceService(
 
         return new PagedResult<GetResourceResponse>(items, filter.Page, filter.PageSize, totalCount, totalPages);
     }
-    
+
     public async Task<GetResourceResponse> GetResource(Guid resourceId)
     {
         var resource = await resourceRepository.GetByIdAsync(resourceId);
@@ -74,7 +74,7 @@ public class ResourceService(
         await resourceRepository.AddAsync(resource);
         return resource.Id;
     }
-    
+
     public async Task UpdateResource(Guid resourceId, string name)
     {
         ValidateName(name);
@@ -82,7 +82,7 @@ public class ResourceService(
         var resource = await resourceRepository.GetByIdAsync(resourceId);
         if (resource is null)
             throw new NotFoundException($"Resource with ID {resourceId} was not found.");
-        
+
         if (resource.OwnerId != currentUserService.UserId)
             throw new ForbiddenException("You are not authorized to update this resource.");
 
@@ -95,13 +95,13 @@ public class ResourceService(
         var resource = await resourceRepository.GetByIdAsync(resourceId);
         if (resource is null)
             throw new NotFoundException($"Resource with ID {resourceId} was not found.");
-        
+
         if (resource.OwnerId != currentUserService.UserId)
             throw new ForbiddenException("You are not authorized to delete this resource.");
-        
+
         await resourceRepository.DeleteAsync(resourceId);
     }
-    
+
     private static void ValidateName(string name)
     {
         if (string.IsNullOrWhiteSpace(name))

@@ -7,9 +7,9 @@ public class User
 {
     [BsonId]
     public Guid Id { get; private set; }
-    
+
     public string Username { get; private set; }
-    public string PasswordHash {get; private set;}
+    public string PasswordHash { get; private set; }
 
     [BsonConstructor]
     public User(Guid id, string username, string passwordHash)
@@ -18,6 +18,6 @@ public class User
         Username = username;
         PasswordHash = passwordHash;
     }
-    
-    public User(string username, string passwordHash) : this(Guid.NewGuid(), username, passwordHash) {}
+
+    public User(string username, string passwordHash) : this(Guid.NewGuid(), username, passwordHash) { }
 }

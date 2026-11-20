@@ -8,7 +8,7 @@ public class NotificationHub : Hub<INotificationClient>
     {
         await Groups.AddToGroupAsync(Context.ConnectionId, resourceId);
     }
-    
+
     public async Task UnsubscribeFromResource(string resourceId)
     {
         await Groups.RemoveFromGroupAsync(Context.ConnectionId, resourceId);

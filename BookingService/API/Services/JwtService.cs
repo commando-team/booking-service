@@ -11,12 +11,12 @@ namespace API.Services;
 public class JwtService(IOptions<JwtOptions> options) : IJwtService
 {
     private static readonly JwtSecurityTokenHandler Handler = new();
-    
+
     private readonly JwtOptions _options = options.Value;
     private readonly SigningCredentials _credentials = new(
         new SymmetricSecurityKey(Encoding.UTF8.GetBytes(options.Value.Key)),
         SecurityAlgorithms.HmacSha256);
-    
+
     public string GenerateToken(Guid userId)
     {
         var claims = new Claim[] { new(JwtRegisteredClaimNames.Sub, userId.ToString()) };

@@ -7,7 +7,7 @@ public class BookableResource
     [BsonId]
     public Guid Id { get; private set; }
     public Guid OwnerId { get; private set; }
-    
+
     public string Name { get; private set; }
 
     [BsonConstructor]
@@ -17,8 +17,8 @@ public class BookableResource
         OwnerId = ownerId;
         Name = name;
     }
-    
-    public BookableResource(Guid ownerId, string name) : this(Guid.NewGuid(), ownerId, name) {}
+
+    public BookableResource(Guid ownerId, string name) : this(Guid.NewGuid(), ownerId, name) { }
 
     public void Update(string name)
     {

@@ -75,4 +75,4 @@ public class MongoLeaseLockService : ILeaseLockService
 
         _logger.LogInformation("Instance {InstanceId} released lease '{LockKey}'", _workerInstanceId, lockKey);
     }
-}   
+}

@@ -56,7 +56,7 @@ public class BookingService(
             booking.To,
             DateTimeOffset.UtcNow)
         );
-        
+
         return booking.Id;
     }
 
@@ -65,7 +65,7 @@ public class BookingService(
         var booking = await bookingRepository.GetByIdAsync(bookingId);
         if (booking is null)
             throw new NotFoundException($"Booking with ID {bookingId} was not found.");
-        
+
         if (booking.UserId != currentUserService.UserId)
             throw new ForbiddenException("You are not authorized to confirm this booking.");
 
@@ -74,7 +74,7 @@ public class BookingService(
 
         if (booking.Status == BookingStatus.Confirmed)
             return;
-        
+
         await bookingRepository.UpdateStatusAsync(bookingId, BookingStatus.Confirmed);
         BookingMetrics.BookingConfirmed();
 
@@ -92,13 +92,13 @@ public class BookingService(
         var booking = await bookingRepository.GetByIdAsync(bookingId);
         if (booking is null)
             throw new NotFoundException($"Booking with ID {bookingId} was not found.");
-        
+
         if (booking.UserId != currentUserService.UserId)
             throw new ForbiddenException("You are not authorized to cancel this booking.");
 
         if (booking.Status is BookingStatus.Cancelled or BookingStatus.AutoCancelled)
             return;
-        
+
         await bookingRepository.UpdateStatusAsync(booking.Id, BookingStatus.Cancelled);
         BookingMetrics.BookingCancelledByUser();
 

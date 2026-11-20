@@ -101,7 +101,7 @@ builder.Services.AddOpenTelemetry()
             tracing.AddAspNetCoreInstrumentation();
             tracing.AddHttpClientInstrumentation();
             tracing.AddSource("MongoDB.Driver");
-            
+
             var tracingOtlpEndpoint = builder.Configuration["OTLP_ENDPOINT"];
             if (!string.IsNullOrEmpty(tracingOtlpEndpoint))
             {

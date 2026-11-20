@@ -37,7 +37,7 @@ public class ResourceRepository(IMongoDatabase db) : IResourceRepository
 
         return (items, totalCount);
     }
-    
+
     public async Task<BookableResource?> GetByIdAsync(Guid id)
     {
         return await _collection.Find(r => r.Id == id).FirstOrDefaultAsync();
@@ -47,7 +47,7 @@ public class ResourceRepository(IMongoDatabase db) : IResourceRepository
     {
         await _collection.InsertOneAsync(resource);
     }
-    
+
     public async Task UpdateAsync(BookableResource resource)
     {
         await _collection.ReplaceOneAsync(r => r.Id == resource.Id, resource);

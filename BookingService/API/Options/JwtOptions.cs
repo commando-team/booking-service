@@ -5,7 +5,7 @@ namespace API.Options;
 public class JwtOptions
 {
     public const string SectionName = "Jwt";
-    
+
     [Required(AllowEmptyStrings = false)]
     public string Key { get; set; } = "";
 

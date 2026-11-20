@@ -46,8 +46,8 @@ public class ExpiredBookingsWorker : BackgroundService
             try
             {
                 var acquired = await _leaseLock.TryAcquireAsync(
-                    LockKey, 
-                    TimeSpan.FromSeconds(leaseDurationSeconds), 
+                    LockKey,
+                    TimeSpan.FromSeconds(leaseDurationSeconds),
                     stoppingToken);
 
                 if (!acquired)

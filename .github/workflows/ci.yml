@@ -20,6 +20,9 @@ jobs:
       - name: Restore
         run: dotnet restore BookingService/BookingService.sln
 
+      - name: Check formatting
+        run: dotnet format BookingService/BookingService.sln --verify-no-changes
+
       - name: Build
         run: dotnet build BookingService/BookingService.sln --configuration Release --no-restore
 

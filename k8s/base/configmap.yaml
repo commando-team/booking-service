@@ -1,0 +1,14 @@
+﻿apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: booking-config
+  namespace: booking-service
+data:
+  ASPNETCORE_ENVIRONMENT: "Production"
+  RabbitMQ__Host: "rabbit"
+  Jwt__Issuer: "booking-service"
+  Jwt__Audience: "booking-clients"
+  Jwt__ExpiryMinutes: "60"
+  Worker__ScanIntervalSeconds: "30"
+  Worker__ExpirationMinutes: "15"
+  Worker__LeaseDurationSeconds: "45"

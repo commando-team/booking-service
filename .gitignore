@@ -41,6 +41,7 @@ ScaffoldingReadMe.txt
 
 # dotenv environment variables file
 .env
+k8s/**/secret.yaml
 
 # Others
 ~$*

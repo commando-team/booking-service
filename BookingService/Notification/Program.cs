@@ -45,5 +45,6 @@ app.MapPrometheusScrapingEndpoint();
 app.MapHub<NotificationHub>("/notification");
 
 app.MapHealthChecks("/healthz", new HealthCheckOptions { Predicate = _ => false });
+app.MapHealthChecks("/readyz", new HealthCheckOptions { Predicate = _ => false });
 
 app.Run();

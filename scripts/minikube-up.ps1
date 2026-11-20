@@ -52,6 +52,11 @@ kubectl create secret generic booking-secrets `
   --dry-run=client -o yaml | kubectl apply -f -
 if ($LASTEXITCODE -ne 0) { throw "Failed to create secret" }
 
+kubectl create configmap grafana-dashboard `
+  --namespace booking-service `
+  --from-file=deployment/grafana/dashboards/booking-service.json `
+  --dry-run=client -o yaml | kubectl apply -f -
+
 Write-Host "Deploying manifests..."
 kubectl apply -k k8s/overlays/minikube
 if ($LASTEXITCODE -ne 0) { throw "kubectl apply failed" }

@@ -35,6 +35,11 @@ kubectl create secret generic booking-secrets \
   --from-literal=RabbitMQ__Password="${RABBITMQ_PASSWORD}" \
   --dry-run=client -o yaml | kubectl apply -f -
 
+kubectl create configmap grafana-dashboard \
+  --namespace booking-service \
+  --from-file=deployment/grafana/dashboards/booking-service.json \
+  --dry-run=client -o yaml | kubectl apply -f -
+
 echo "Deploying manifests with Kustomize..."
 kubectl apply -k k8s/overlays/minikube
 

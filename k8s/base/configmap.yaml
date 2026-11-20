@@ -4,6 +4,7 @@ metadata:
   name: booking-config
   namespace: booking-service
 data:
+  OTLP_ENDPOINT: "http://jaeger:4317"
   ASPNETCORE_ENVIRONMENT: "Production"
   RabbitMQ__Host: "rabbit"
   Jwt__Issuer: "booking-service"

@@ -1,4 +1,5 @@
 using MassTransit;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Notification.Hubs;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
@@ -33,6 +34,8 @@ builder.Services.AddMassTransit(x =>
     });
 });
 
+builder.Services.AddHealthChecks();
+
 var app = builder.Build();
 
 app.UseRouting();
@@ -40,5 +43,7 @@ app.UseRouting();
 app.MapPrometheusScrapingEndpoint();
 
 app.MapHub<NotificationHub>("/notification");
+
+app.MapHealthChecks("/healthz", new HealthCheckOptions { Predicate = _ => false });
 
 app.Run();

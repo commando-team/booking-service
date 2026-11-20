@@ -1,4 +1,5 @@
 using MassTransit;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Serializers;
@@ -36,8 +37,10 @@ builder.Services.AddMassTransit(x =>
 builder.Services.AddSingleton<ILeaseLockService, MongoLeaseLockService>();
 builder.Services.AddHostedService<ExpiredBookingsWorker>();
 
+builder.Services.AddHealthChecks();
+
 var app = builder.Build();
 
-app.MapGet("/", () => "Booking Worker is running");
+app.MapHealthChecks("/healthz", new HealthCheckOptions { Predicate = _ => false });
 
 app.Run();

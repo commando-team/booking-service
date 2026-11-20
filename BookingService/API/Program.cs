@@ -7,6 +7,7 @@ using API.Services;
 using API.Telemetry;
 using MassTransit;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
@@ -150,6 +151,8 @@ else
     });
 }
 
+builder.Services.AddHealthChecks();
+
 var app = builder.Build();
 
 app.MapPrometheusScrapingEndpoint();
@@ -165,5 +168,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+
+app.MapHealthChecks("/healthz", new HealthCheckOptions { Predicate = _ => false });
 
 app.Run();

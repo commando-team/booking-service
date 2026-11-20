@@ -138,9 +138,12 @@ else
         x.UsingRabbitMq((context, cfg) =>
         {
             var rabbitHost = builder.Configuration["RabbitMQ:Host"] ?? "localhost";
-            cfg.Host(rabbitHost, "/", h => {
-                h.Username("guest");
-                h.Password("guest");
+            var rabbitUser = builder.Configuration["RabbitMQ:Username"] ?? "guest";
+            var rabbitPass = builder.Configuration["RabbitMQ:Password"] ?? "guest";
+            cfg.Host(rabbitHost, "/", h =>
+            {
+                h.Username(rabbitUser);
+                h.Password(rabbitPass);
             });
             cfg.UseMessageRetry(r => r.Immediate(2));
         });
@@ -164,5 +167,3 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
-
-public partial class Program;

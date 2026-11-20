@@ -7,6 +7,7 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
 COPY ["Worker/Worker.csproj", "Worker/"]
+COPY ["Shared/Shared.csproj", "Shared/"]
 RUN dotnet restore "Worker/Worker.csproj"
 COPY . .
 WORKDIR "/src/Worker"

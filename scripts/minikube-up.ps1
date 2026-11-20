@@ -1,0 +1,64 @@
+﻿$ErrorActionPreference = "Stop"
+
+# Проверяем, запущен ли minikube (без падения на stderr в PowerShell 5.1)
+$prevPref = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+minikube status | Out-Null
+$minikubeRunning = ($LASTEXITCODE -eq 0)
+$ErrorActionPreference = $prevPref
+
+if (-not $minikubeRunning) {
+    Write-Host "Starting minikube..."
+    minikube start --cpus=2 --memory=4096
+    if ($LASTEXITCODE -ne 0) { throw "minikube start failed" }
+}
+
+minikube addons enable ingress | Out-Null
+
+if (-not (Test-Path ".env")) {
+    Write-Host "Creating .env from .env.example..."
+    Copy-Item ".env.example" ".env"
+}
+
+Get-Content ".env" | ForEach-Object {
+    if ($_ -match "^\s*([^#][^=]+)=(.*)$") {
+        [Environment]::SetEnvironmentVariable($matches[1].Trim(), $matches[2].Trim(), "Process")
+    }
+}
+
+$images = @(
+    @{ Name = "booking-service-api:latest"; Dockerfile = "BookingService/API/Dockerfile" },
+    @{ Name = "booking-service-worker:latest"; Dockerfile = "BookingService/Worker/Dockerfile" },
+    @{ Name = "booking-service-notification:latest"; Dockerfile = "BookingService/Notification/Dockerfile" }
+)
+
+foreach ($img in $images) {
+    Write-Host "Building $($img.Name)..."
+    docker build -t $img.Name -f $img.Dockerfile ./BookingService
+    if ($LASTEXITCODE -ne 0) { throw "docker build failed for $($img.Name)" }
+
+    Write-Host "Loading $($img.Name) into Minikube..."
+    minikube image load $img.Name
+    if ($LASTEXITCODE -ne 0) { throw "minikube image load failed for $($img.Name)" }
+}
+
+Write-Host "Applying namespace and secrets..."
+kubectl apply -f k8s/base/namespace.yaml
+kubectl create secret generic booking-secrets `
+  --namespace booking-service `
+  --from-literal="Jwt__Key=$env:JWT_KEY" `
+  --from-literal="RabbitMQ__Username=$env:RABBITMQ_USER" `
+  --from-literal="RabbitMQ__Password=$env:RABBITMQ_PASSWORD" `
+  --dry-run=client -o yaml | kubectl apply -f -
+if ($LASTEXITCODE -ne 0) { throw "Failed to create secret" }
+
+Write-Host "Deploying manifests..."
+kubectl apply -k k8s/overlays/minikube
+if ($LASTEXITCODE -ne 0) { throw "kubectl apply failed" }
+
+foreach ($dep in @("mongo", "rabbit", "api", "worker", "notification")) {
+    kubectl rollout status "deployment/$dep" -n booking-service --timeout=180s
+    if ($LASTEXITCODE -ne 0) { throw "Rollout failed for $dep" }
+}
+
+kubectl get pods -n booking-service

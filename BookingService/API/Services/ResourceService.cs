@@ -10,7 +10,8 @@ namespace API.Services;
 public class ResourceService(
     IResourceRepository resourceRepository,
     IBookingRepository bookingRepository,
-    ICurrentUserService currentUserService
+    ICurrentUserService currentUserService,
+    ILogger<ResourceService> logger
 ) : IResourceService
 {
     public async Task<PagedResult<GetResourceResponse>> GetResources(GetResourcesFilterQuery filter)
@@ -72,6 +73,9 @@ public class ResourceService(
 
         var resource = new BookableResource(currentUserService.UserId, name.Trim());
         await resourceRepository.AddAsync(resource);
+
+        logger.LogInformation("Resource {ResourceId} ('{ResourceName}') created by user {UserId}", resource.Id, resource.Name, currentUserService.UserId);
+
         return resource.Id;
     }
 
@@ -84,10 +88,15 @@ public class ResourceService(
             throw new NotFoundException($"Resource with ID {resourceId} was not found.");
 
         if (resource.OwnerId != currentUserService.UserId)
+        {
+            logger.LogWarning("User {UserId} attempted to update someone else's resource {ResourceId}", currentUserService.UserId, resourceId);
             throw new ForbiddenException("You are not authorized to update this resource.");
+        }
 
         resource.Update(name.Trim());
         await resourceRepository.UpdateAsync(resource);
+
+        logger.LogInformation("Resource {ResourceId} updated to '{ResourceName}' by user {UserId}", resourceId, resource.Name, currentUserService.UserId);
     }
 
     public async Task DeleteResource(Guid resourceId)
@@ -97,9 +106,14 @@ public class ResourceService(
             throw new NotFoundException($"Resource with ID {resourceId} was not found.");
 
         if (resource.OwnerId != currentUserService.UserId)
+        {
+            logger.LogWarning("User {UserId} attempted to delete someone else's resource {ResourceId}", currentUserService.UserId, resourceId);
             throw new ForbiddenException("You are not authorized to delete this resource.");
+        }
 
         await resourceRepository.DeleteAsync(resourceId);
+
+        logger.LogInformation("Resource {ResourceId} deleted by user {UserId}", resourceId, currentUserService.UserId);
     }
 
     private static void ValidateName(string name)

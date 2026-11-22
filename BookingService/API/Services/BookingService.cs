@@ -13,14 +13,18 @@ public class BookingService(
     IBookingRepository bookingRepository,
     IResourceRepository resourceRepository,
     ICurrentUserService currentUserService,
-    IPublishEndpoint publishEndpoint
+    IPublishEndpoint publishEndpoint,
+    ILogger<BookingService> logger
 ) : IBookingService
 {
     public async Task<Booking> GetBooking(Guid bookingId)
     {
         var booking = await bookingRepository.GetByIdAsync(bookingId);
         if (booking is null)
+        {
+            logger.LogWarning("Booking {BookingId} was not found", bookingId);
             throw new NotFoundException($"Booking with ID {bookingId} was not found.");
+        }
 
         return booking;
     }
@@ -41,6 +45,7 @@ public class BookingService(
         if (overlappingBooking is not null)
         {
             BookingMetrics.BookingConflict();
+            logger.LogWarning("Booking conflict for resource {ResourceId} from {From:O} to {To:O} by user {UserId}", resourceId, from, to, currentUserService.UserId);
             throw new ConflictException("The selected time slot is already booked.");
         }
 
@@ -57,6 +62,8 @@ public class BookingService(
             DateTimeOffset.UtcNow)
         );
 
+        logger.LogInformation("Booking {BookingId} created for resource {ResourceId} by user {UserId} ({From:O} - {To:O})", booking.Id, booking.ResourceId, booking.UserId, booking.From, booking.To);
+
         return booking.Id;
     }
 
@@ -67,7 +74,10 @@ public class BookingService(
             throw new NotFoundException($"Booking with ID {bookingId} was not found.");
 
         if (booking.UserId != currentUserService.UserId)
+        {
+            logger.LogWarning("User {UserId} attempted to confirm booking {BookingId} owned by {OwnerId}", currentUserService.UserId, bookingId, booking.UserId);
             throw new ForbiddenException("You are not authorized to confirm this booking.");
+        }
 
         if (booking.Status is BookingStatus.Cancelled or BookingStatus.AutoCancelled)
             throw new BadRequestException("Cannot confirm a cancelled booking.");
@@ -85,6 +95,8 @@ public class BookingService(
             BookingStatus.Confirmed,
             DateTimeOffset.UtcNow)
         );
+
+        logger.LogInformation("Booking {BookingId} confirmed by user {UserId}", bookingId, currentUserService.UserId);
     }
 
     public async Task CancelBooking(Guid bookingId)
@@ -118,5 +130,7 @@ public class BookingService(
             BookingStatus.Cancelled,
             cancelledAt)
         );
+
+        logger.LogInformation("Booking {BookingId} cancelled by user {UserId}", bookingId, currentUserService.UserId);
     }
 }

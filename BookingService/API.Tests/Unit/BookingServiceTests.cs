@@ -4,6 +4,7 @@ using API.Interfaces;
 using API.Repositories;
 using API.Services;
 using MassTransit;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using NUnit.Framework;
 using Shared.Enums;
@@ -39,7 +40,8 @@ public class BookingServiceTests
             _bookings.Object,
             _resources.Object,
             _currentUser.Object,
-            _publisher.Object);
+            _publisher.Object,
+            NullLogger<BookingService>.Instance);
     }
 
     [Test]

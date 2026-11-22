@@ -8,7 +8,8 @@ namespace API.Services;
 public class AuthService(
     IUserRepository userRepository,
     IPasswordHasher passwordHasher,
-    IJwtService jwtService
+    IJwtService jwtService,
+    ILogger<AuthService> logger
 ) : IAuthService
 {
     public async Task<string> Authenticate(string username, string password)
@@ -23,13 +24,18 @@ public class AuthService(
             user = new User(username, passwordHash);
 
             await userRepository.AddAsync(user);
+            logger.LogInformation("Registered new user {UserId} with username {Username}", user.Id, username);
         }
         else if (!passwordHasher.Verify(password, user.PasswordHash))
         {
+            logger.LogWarning("Failed login attempt for username {Username}", username);
             throw new BadRequestException("Incorrect username or password.");
         }
+        else
+        {
+            logger.LogInformation("User {UserId} ({Username}) authenticated successfully", user.Id, username);
+        }
 
-        var token = jwtService.GenerateToken(user.Id);
-        return token;
+        return jwtService.GenerateToken(user.Id);
     }
 }

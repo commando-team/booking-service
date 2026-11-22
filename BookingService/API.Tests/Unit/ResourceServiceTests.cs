@@ -3,6 +3,7 @@ using API.Exceptions;
 using API.Interfaces;
 using API.Repositories;
 using API.Services;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using NUnit.Framework;
 
@@ -24,7 +25,7 @@ public class ResourceServiceTests
         _bookings = new Mock<IBookingRepository>();
         _currentUser = new Mock<ICurrentUserService>();
         _currentUser.SetupGet(x => x.UserId).Returns(_userId);
-        _sut = new ResourceService(_resources.Object, _bookings.Object, _currentUser.Object);
+        _sut = new ResourceService(_resources.Object, _bookings.Object, _currentUser.Object, NullLogger<ResourceService>.Instance);
     }
 
     [TestCase("")]

@@ -138,6 +138,8 @@ public class ExpiredBookingsWorker : BackgroundService
                     booking.Id,
                     booking.ResourceId,
                     booking.UserId,
+                    booking.From,
+                    booking.To,
                     now), ct);
 
                 _logger.LogInformation("Booking {BookingId} auto-cancelled. Slot freed.", booking.Id);

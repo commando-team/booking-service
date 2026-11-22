@@ -1,6 +1,5 @@
 ﻿$ErrorActionPreference = "Stop"
 
-# Проверяем, запущен ли minikube (без падения на stderr в PowerShell 5.1)
 $prevPref = $ErrorActionPreference
 $ErrorActionPreference = "Continue"
 minikube status | Out-Null
@@ -44,11 +43,13 @@ foreach ($img in $images) {
 
 Write-Host "Applying namespace and secrets..."
 kubectl apply -f k8s/base/namespace.yaml
+$mongoConn = if ($env:MONGO_CONNECTION_STRING) { $env:MONGO_CONNECTION_STRING } else { "mongodb://mongo:27017" }
 kubectl create secret generic booking-secrets `
   --namespace booking-service `
   --from-literal="Jwt__Key=$env:JWT_KEY" `
   --from-literal="RabbitMQ__Username=$env:RABBITMQ_USER" `
   --from-literal="RabbitMQ__Password=$env:RABBITMQ_PASSWORD" `
+  --from-literal="ConnectionStrings__Mongo=$mongoConn" `
   --dry-run=client -o yaml | kubectl apply -f -
 if ($LASTEXITCODE -ne 0) { throw "Failed to create secret" }
 

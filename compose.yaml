@@ -9,8 +9,14 @@
     environment:
       ASPNETCORE_HTTP_PORTS: 8080
       OTLP_ENDPOINT: http://jaeger:4317
-      ConnectionStrings__Mongo: mongodb://mongo:27017
+      ConnectionStrings__Mongo: ${MONGO_CONNECTION_STRING:-mongodb://mongo:27017}
       RabbitMQ__Host: rabbit
+      RabbitMQ__Username: ${RABBITMQ_USER:-guest}
+      RabbitMQ__Password: ${RABBITMQ_PASSWORD:-guest}
+      Jwt__Key: ${JWT_KEY:?Set JWT_KEY in .env}
+      Jwt__Issuer: ${JWT_ISSUER:-booking-service}
+      Jwt__Audience: ${JWT_AUDIENCE:-booking-clients}
+      Jwt__ExpiryMinutes: ${JWT_EXPIRY_MINUTES:-60}
     depends_on:
       - mongo
       - rabbit
@@ -24,10 +30,14 @@
       dockerfile: Worker/Dockerfile
     environment:
       ASPNETCORE_HTTP_PORTS: 8082
-      ConnectionStrings__Mongo: mongodb://mongo:27017
+      OTLP_ENDPOINT: http://jaeger:4317
+      ConnectionStrings__Mongo: ${MONGO_CONNECTION_STRING:-mongodb://mongo:27017}
       RabbitMQ__Host: rabbit
+      RabbitMQ__Username: ${RABBITMQ_USER:-guest}
+      RabbitMQ__Password: ${RABBITMQ_PASSWORD:-guest}
       Worker__ScanIntervalSeconds: 30
       Worker__ExpirationMinutes: 15
+      Worker__LeaseDurationSeconds: 45
     depends_on:
       - mongo
       - rabbit
@@ -43,7 +53,13 @@
       - "8081:8081"
     environment:
       ASPNETCORE_HTTP_PORTS: 8081
+      OTLP_ENDPOINT: http://jaeger:4317
       RabbitMQ__Host: rabbit
+      RabbitMQ__Username: ${RABBITMQ_USER:-guest}
+      RabbitMQ__Password: ${RABBITMQ_PASSWORD:-guest}
+      Jwt__Key: ${JWT_KEY:?Set JWT_KEY in .env}
+      Jwt__Issuer: ${JWT_ISSUER:-booking-service}
+      Jwt__Audience: ${JWT_AUDIENCE:-booking-clients}
     depends_on:
       - rabbit
     networks:
@@ -62,6 +78,9 @@
   rabbit:
     image: rabbitmq:4.3.7-management
     container_name: booking-service-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq/mnesia
     ports:

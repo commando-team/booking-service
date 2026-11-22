@@ -33,6 +33,7 @@ kubectl create secret generic booking-secrets \
   --from-literal=Jwt__Key="${JWT_KEY}" \
   --from-literal=RabbitMQ__Username="${RABBITMQ_USER}" \
   --from-literal=RabbitMQ__Password="${RABBITMQ_PASSWORD}" \
+  --from-literal=ConnectionStrings__Mongo="${MONGO_CONNECTION_STRING:-mongodb://mongo:27017}" \
   --dry-run=client -o yaml | kubectl apply -f -
 
 kubectl create configmap grafana-dashboard \

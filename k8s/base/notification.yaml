@@ -28,6 +28,21 @@ spec:
           env:
             - name: ASPNETCORE_HTTP_PORTS
               value: "8081"
+            - name: Jwt__Key
+              valueFrom:
+                secretKeyRef:
+                  name: booking-secrets
+                  key: Jwt__Key
+            - name: RabbitMQ__Username
+              valueFrom:
+                secretKeyRef:
+                  name: booking-secrets
+                  key: RabbitMQ__Username
+            - name: RabbitMQ__Password
+              valueFrom:
+                secretKeyRef:
+                  name: booking-secrets
+                  key: RabbitMQ__Password
           livenessProbe:
             httpGet:
               path: /healthz

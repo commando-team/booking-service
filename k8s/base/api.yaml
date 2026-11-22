@@ -29,7 +29,25 @@ spec:
             - name: ASPNETCORE_HTTP_PORTS
               value: "8080"
             - name: ConnectionStrings__Mongo
-              value: "mongodb://mongo:27017"
+              valueFrom:
+                secretKeyRef:
+                  name: booking-secrets
+                  key: ConnectionStrings__Mongo
+            - name: Jwt__Key
+              valueFrom:
+                secretKeyRef:
+                  name: booking-secrets
+                  key: Jwt__Key
+            - name: RabbitMQ__Username
+              valueFrom:
+                secretKeyRef:
+                  name: booking-secrets
+                  key: RabbitMQ__Username
+            - name: RabbitMQ__Password
+              valueFrom:
+                secretKeyRef:
+                  name: booking-secrets
+                  key: RabbitMQ__Password
           livenessProbe:
             httpGet:
               path: /healthz

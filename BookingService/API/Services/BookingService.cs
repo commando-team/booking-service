@@ -120,6 +120,8 @@ public class BookingService(
             booking.Id,
             booking.ResourceId,
             booking.UserId,
+            booking.From,
+            booking.To,
             cancelledAt)
         );
 

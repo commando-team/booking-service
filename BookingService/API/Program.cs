@@ -20,17 +20,32 @@ using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 using Serilog;
 using Serilog.Enrichers.Span;
+using Serilog.Events;
+using Serilog.Formatting.Json;
+using Shared.Correlation;
+using Shared.Middleware;
 
 BsonSerializer.RegisterSerializer(new GuidSerializer(GuidRepresentation.Standard));
 
 Log.Logger = new LoggerConfiguration()
+    .MinimumLevel.Information()
+    .MinimumLevel.Override("Microsoft.AspNetCore", LogEventLevel.Warning)
+    .Enrich.FromLogContext()
     .Enrich.WithSpan()
-    .WriteTo.Console()
+    .Enrich.WithProperty("Service", "API")
+    .WriteTo.Console(new JsonFormatter())
     .CreateLogger();
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddSerilog();
+builder.Services.AddSerilog((services, lc) => lc
+    .ReadFrom.Configuration(builder.Configuration)
+    .MinimumLevel.Information()
+    .MinimumLevel.Override("Microsoft.AspNetCore", LogEventLevel.Warning)
+    .Enrich.FromLogContext()
+    .Enrich.WithSpan()
+    .Enrich.WithProperty("Service", "API")
+    .WriteTo.Console(new JsonFormatter()));
 
 builder.Services.AddSwaggerGen(options =>
 {
@@ -110,6 +125,7 @@ builder.Services.AddOpenTelemetry()
         {
             tracing.AddAspNetCoreInstrumentation();
             tracing.AddHttpClientInstrumentation();
+            tracing.AddSource("MassTransit");
             tracing.AddSource("MongoDB.Driver");
 
             var tracingOtlpEndpoint = builder.Configuration["OTLP_ENDPOINT"];
@@ -144,6 +160,9 @@ if (builder.Environment.IsEnvironment("Testing"))
 }
 else
 {
+    builder.Services.AddScoped(typeof(CorrelationIdPublishFilter<>));
+    builder.Services.AddScoped(typeof(CorrelationIdSendFilter<>));
+
     builder.Services.AddMassTransit(x =>
     {
         x.UsingRabbitMq((context, cfg) =>
@@ -157,6 +176,9 @@ else
                 h.Password(rabbitPass);
             });
             cfg.UseMessageRetry(r => r.Immediate(2));
+
+            cfg.UsePublishFilter(typeof(CorrelationIdPublishFilter<>), context);
+            cfg.UseSendFilter(typeof(CorrelationIdSendFilter<>), context);
         });
     });
 }
@@ -167,6 +189,8 @@ var app = builder.Build();
 
 app.MapPrometheusScrapingEndpoint();
 
+app.UseMiddleware<CorrelationIdMiddleware>();
+app.UseSerilogRequestLogging();
 app.UseExceptionHandler();
 
 app.UseSwagger();

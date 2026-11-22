@@ -1,14 +1,20 @@
+using System.Diagnostics;
 using MassTransit;
 using MongoDB.Driver;
+using Shared.Correlation;
 using Shared.Enums;
 using Shared.Events;
 using Worker.Entities;
 using Worker.Services;
+using LogContext = Serilog.Context.LogContext;
 
 namespace Worker.Workers;
 
 public class ExpiredBookingsWorker : BackgroundService
 {
+    public const string ActivitySourceName = "BookingService.Worker";
+    private static readonly ActivitySource ActivitySource = new(ActivitySourceName);
+
     private const string LockKey = "expired-bookings-processor";
     private readonly IMongoCollection<Booking> _bookingsCollection;
     private readonly ILeaseLockService _leaseLock;
@@ -43,33 +49,48 @@ public class ExpiredBookingsWorker : BackgroundService
 
         while (!stoppingToken.IsCancellationRequested && await timer.WaitForNextTickAsync(stoppingToken))
         {
-            try
+            var correlationId = Guid.NewGuid().ToString("N");
+            CorrelationContext.Current = correlationId;
+
+            using var activity = ActivitySource.StartActivity("ScanExpiredBookings");
+            activity?.SetTag("correlation.id", correlationId);
+            activity?.SetBaggage("correlation.id", correlationId);
+
+            using (LogContext.PushProperty("CorrelationId", correlationId))
             {
-                var acquired = await _leaseLock.TryAcquireAsync(
-                    LockKey,
-                    TimeSpan.FromSeconds(leaseDurationSeconds),
-                    stoppingToken);
-
-                if (!acquired)
-                {
-                    continue;
-                }
-
                 try
                 {
-                    using var scope = _scopeFactory.CreateScope();
-                    var publishEndpoint = scope.ServiceProvider.GetRequiredService<IPublishEndpoint>();
+                    var acquired = await _leaseLock.TryAcquireAsync(
+                        LockKey,
+                        TimeSpan.FromSeconds(leaseDurationSeconds),
+                        stoppingToken);
 
-                    await ProcessExpiredBookingsAsync(publishEndpoint, expirationMinutes, stoppingToken);
+                    if (!acquired)
+                    {
+                        _logger.LogDebug("Lease '{LockKey}' is held by another worker instance, skipping scan.", LockKey);
+                        continue;
+                    }
+
+                    try
+                    {
+                        using var scope = _scopeFactory.CreateScope();
+                        var publishEndpoint = scope.ServiceProvider.GetRequiredService<IPublishEndpoint>();
+
+                        await ProcessExpiredBookingsAsync(publishEndpoint, expirationMinutes, stoppingToken);
+                    }
+                    finally
+                    {
+                        await _leaseLock.ReleaseAsync(LockKey, stoppingToken);
+                    }
+                }
+                catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+                {
+                    _logger.LogError(ex, "Error occurred during expired bookings scan.");
                 }
                 finally
                 {
-                    await _leaseLock.ReleaseAsync(LockKey, stoppingToken);
+                    CorrelationContext.Current = null;
                 }
-            }
-            catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
-            {
-                _logger.LogError(ex, "Error occurred during expired bookings scan.");
             }
         }
     }

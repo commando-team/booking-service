@@ -102,7 +102,7 @@ builder.Services.AddScoped(typeof(CorrelationIdConsumeFilter<>));
 builder.Services.AddMassTransit(x =>
 {
     x.AddConsumers(typeof(Program).Assembly);
-    
+
     x.UsingRabbitMq((context, cfg) =>
     {
         var rabbitHost = builder.Configuration["RabbitMQ:Host"] ?? "localhost";

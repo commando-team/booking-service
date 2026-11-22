@@ -38,7 +38,7 @@ public class NotificationHub(ILogger<NotificationHub> logger) : Hub<INotificatio
 
         await base.OnDisconnectedAsync(exception);
     }
-    
+
     public async Task SubscribeToResource(string resourceId)
     {
         await Groups.AddToGroupAsync(Context.ConnectionId, ResourceGroup(resourceId));
@@ -56,7 +56,7 @@ public class NotificationHub(ILogger<NotificationHub> logger) : Hub<INotificatio
         await Groups.AddToGroupAsync(Context.ConnectionId, UserGroup(userId));
         logger.LogInformation("Client {ConnectionId} subscribed to user {UserId}", Context.ConnectionId, userId);
     }
-    
+
     public static string ResourceGroup(string resourceId) => $"resource:{resourceId}";
     public static string UserGroup(string userId) => $"user:{userId}";
 }

@@ -13,6 +13,11 @@ data:
         access: proxy
         url: http://prometheus:9090
         isDefault: true
+      - name: Loki
+        uid: loki
+        type: loki
+        access: proxy
+        url: http://loki:3100
   dashboards.yaml: |
     apiVersion: 1
     providers:
@@ -46,10 +51,12 @@ spec:
             - name: GF_AUTH_ANONYMOUS_ENABLED
               value: "true"
             - name: GF_AUTH_ANONYMOUS_ORG_ROLE
-              value: "Viewer"
+              value: "Admin"
+            - name: GF_AUTH_DISABLE_LOGIN_FORM
+              value: "true"
           volumeMounts:
             - name: provisioning
-              mountPath: /etc/grafana/provisioning/datasources/prometheus.yaml
+              mountPath: /etc/grafana/provisioning/datasources/datasources.yaml
               subPath: datasources.yaml
             - name: provisioning
               mountPath: /etc/grafana/provisioning/dashboards/dashboards.yaml

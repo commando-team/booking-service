@@ -1,0 +1,6 @@
+{
+  "name": "SlotFlow",
+  "description": "Сервис бронирования переговорных комнат и ресурсов с мгновенными уведомлениями",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

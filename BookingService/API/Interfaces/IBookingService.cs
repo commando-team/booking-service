@@ -6,6 +6,8 @@ public interface IBookingService
 {
     Task<Booking> GetBooking(Guid bookingId);
 
+    Task<IReadOnlyList<Booking>> GetUserBookings(Guid userId);
+
     Task<Guid> CreateBooking(Guid resourceId, DateTimeOffset from, DateTimeOffset to);
 
     Task ConfirmBooking(Guid bookingId);

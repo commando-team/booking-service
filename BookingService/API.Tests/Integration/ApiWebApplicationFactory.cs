@@ -1,3 +1,4 @@
+using API.Entities;
 using API.Exceptions;
 using API.Interfaces;
 using Microsoft.AspNetCore.Hosting;
@@ -28,5 +29,10 @@ internal sealed class TestAuthService : IAuthService
             throw new BadRequestException("Username and password must not be empty.");
 
         return Task.FromResult("test-token");
+    }
+
+    public Task<User> GetUserById(Guid userId)
+    {
+        throw new NotImplementedException();
     }
 }

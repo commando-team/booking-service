@@ -38,4 +38,15 @@ public class AuthService(
 
         return jwtService.GenerateToken(user.Id);
     }
+
+    public async Task<User> GetUserById(Guid userId)
+    {
+        var user = await userRepository.GetByIdAsync(userId);
+        if (user is null)
+        {
+            throw new NotFoundException($"User with ID {userId} was not found.");
+        }
+
+        return user;
+    }
 }

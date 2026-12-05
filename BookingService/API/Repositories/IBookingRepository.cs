@@ -7,6 +7,8 @@ public interface IBookingRepository
 {
     Task<Booking?> GetByIdAsync(Guid bookingId);
 
+    Task<IReadOnlyList<Booking>> GetByUserIdAsync(Guid userId);
+
     Task AddAsync(Booking booking);
 
     Task<Booking?> GetByTimeSpanAsync(Guid resourceId, DateTimeOffset from, DateTimeOffset to);

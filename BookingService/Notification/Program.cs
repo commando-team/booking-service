@@ -9,6 +9,8 @@ using Notification.Options;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
+using Saunter;
+using Saunter.AsyncApiSchema.v2;
 using Serilog;
 using Serilog.Enrichers.Span;
 using Serilog.Events;
@@ -124,6 +126,18 @@ builder.Services.AddMassTransit(x =>
 
 builder.Services.AddHealthChecks();
 
+builder.Services.AddAsyncApiSchemaGeneration(options =>
+{
+    options.AssemblyMarkerTypes = [typeof(Program), typeof(INotificationClient), typeof(NotificationHub)];
+    options.AsyncApi = new AsyncApiDocument
+    {
+        Info = new Info("Booking Service AsyncAPI", "1.0.0")
+        {
+            Description = "Документация асинхронных событий SignalR"
+        }
+    };
+});
+
 var app = builder.Build();
 
 app.UseMiddleware<CorrelationIdMiddleware>();
@@ -131,9 +145,15 @@ app.UseSerilogRequestLogging();
 app.UseRouting();
 app.UseCors();
 
+app.UseAuthentication();
+app.UseAuthorization();
+
 app.MapPrometheusScrapingEndpoint();
 
 app.MapHub<NotificationHub>("/notification");
+
+app.MapAsyncApiDocuments();
+app.MapAsyncApiUi();
 
 app.MapHealthChecks("/healthz", new HealthCheckOptions { Predicate = _ => false });
 app.MapHealthChecks("/readyz", new HealthCheckOptions { Predicate = _ => false });

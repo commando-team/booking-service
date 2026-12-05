@@ -14,6 +14,13 @@ public class BookingRepository(IMongoDatabase db) : IBookingRepository
         return await _collection.Find(b => b.Id == bookingId).FirstOrDefaultAsync();
     }
 
+    public async Task<IReadOnlyList<Booking>> GetByUserIdAsync(Guid userId)
+    {
+        return await _collection.Find(b => b.UserId == userId)
+            .SortByDescending(b => b.From)
+            .ToListAsync();
+    }
+
     public async Task AddAsync(Booking booking)
     {
         await _collection.InsertOneAsync(booking);

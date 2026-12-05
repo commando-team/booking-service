@@ -29,6 +29,11 @@ public class BookingService(
         return booking;
     }
 
+    public async Task<IReadOnlyList<Booking>> GetUserBookings(Guid userId)
+    {
+        return await bookingRepository.GetByUserIdAsync(userId);
+    }
+
     public async Task<Guid> CreateBooking(Guid resourceId, DateTimeOffset from, DateTimeOffset to)
     {
         if (from >= to)

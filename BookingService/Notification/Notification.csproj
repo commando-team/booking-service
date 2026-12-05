@@ -15,6 +15,7 @@
       <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
       <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.21.0" />
       <PackageReference Include="OpenTelemetry.Instrumentation.Http" Version="1.21.0" />
+      <PackageReference Include="Saunter" Version="0.13.0" />
       <PackageReference Include="Serilog" Version="4.4.0" />
       <PackageReference Include="Serilog.AspNetCore" Version="11.0.0" />
       <PackageReference Include="Serilog.Enrichers.Span" Version="3.1.0" />

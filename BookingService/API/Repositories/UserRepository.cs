@@ -17,4 +17,9 @@ public class UserRepository(IMongoDatabase db) : IUserRepository
     {
         return await _collection.Find(x => x.Username == username).FirstOrDefaultAsync();
     }
+
+    public async Task<User?> GetByIdAsync(Guid id)
+    {
+        return await _collection.Find(x => x.Id == id).FirstOrDefaultAsync();
+    }
 }

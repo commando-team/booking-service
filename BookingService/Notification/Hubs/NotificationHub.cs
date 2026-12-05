@@ -1,9 +1,13 @@
 ﻿using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
+using Saunter.Attributes;
 
 namespace Notification.Hubs;
 
+[AsyncApi]
+[Authorize]
 public class NotificationHub(ILogger<NotificationHub> logger) : Hub<INotificationClient>
 {
     public override async Task OnConnectedAsync()
@@ -39,18 +43,24 @@ public class NotificationHub(ILogger<NotificationHub> logger) : Hub<INotificatio
         await base.OnDisconnectedAsync(exception);
     }
 
+    [Channel(nameof(SubscribeToResource), Description = "Управление подпиской на события ресурса")]
+    [PublishOperation(typeof(string), Summary = "Подписаться на уведомления по конкретному ресурсу (resourceId)")]
     public async Task SubscribeToResource(string resourceId)
     {
         await Groups.AddToGroupAsync(Context.ConnectionId, ResourceGroup(resourceId));
         logger.LogInformation("Client {ConnectionId} subscribed to resource {ResourceId}", Context.ConnectionId, resourceId);
     }
 
+    [Channel(nameof(UnsubscribeFromResource), Description = "Управление отпиской от событий ресурса")]
+    [PublishOperation(typeof(string), Summary = "Отписаться от уведомлений по конкретному ресурсу (resourceId)")]
     public async Task UnsubscribeFromResource(string resourceId)
     {
         await Groups.RemoveFromGroupAsync(Context.ConnectionId, ResourceGroup(resourceId));
         logger.LogInformation("Client {ConnectionId} unsubscribed from resource {ResourceId}", Context.ConnectionId, resourceId);
     }
 
+    [Channel(nameof(SubscribeToUser), Description = "Управление подпиской на события пользователя")]
+    [PublishOperation(typeof(string), Summary = "Подписаться на уведомления конкретного пользователя (userId)")]
     public async Task SubscribeToUser(string userId)
     {
         await Groups.AddToGroupAsync(Context.ConnectionId, UserGroup(userId));

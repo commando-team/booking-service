@@ -331,8 +331,8 @@
         "showTime": true,
         "showLabels": true,
         "showCommonLabels": false,
-        "wrapLogMessage": true,
-        "prettifyLogMessage": true,
+        "wrapLogMessage": false,
+        "prettifyLogMessage": false,
         "enableLogDetails": true,
         "dedupStrategy": "none",
         "sortOrder": "Descending"
@@ -366,8 +366,8 @@
         "showTime": true,
         "showLabels": true,
         "showCommonLabels": false,
-        "wrapLogMessage": true,
-        "prettifyLogMessage": true,
+        "wrapLogMessage": false,
+        "prettifyLogMessage": false,
         "enableLogDetails": true,
         "dedupStrategy": "none",
         "sortOrder": "Descending"
@@ -380,6 +380,31 @@
             "uid": "loki"
           },
           "expr": "{service_name=~\"booking-service-(api|worker|notification)\"} | json | Level=~\"Warning|Error|Fatal\""
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "type": "nodeGraph",
+      "title": "Service map (Tempo)",
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 50,
+        "w": 24,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "queryType": "serviceMap"
         }
       ]
     }

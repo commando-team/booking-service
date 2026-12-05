@@ -84,6 +84,28 @@ data:
         url = "http://loki:3100/loki/api/v1/push"
       }
     }
+
+    otelcol.receiver.otlp "otlp_receiver" {
+      grpc {
+        endpoint = "0.0.0.0:4317"
+      }
+      http {
+        endpoint = "0.0.0.0:4318"
+      }
+
+      output {
+        traces = [otelcol.exporter.otlp.tempo.input]
+      }
+    }
+
+    otelcol.exporter.otlp "tempo" {
+      client {
+        endpoint = env("ALLOY_OTLP_UPSTREAM")
+        tls {
+          insecure = true
+        }
+      }
+    }
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -108,9 +130,16 @@ spec:
             - run
             - /etc/alloy/config.alloy
             - --server.http.listen-addr=0.0.0.0:12345
+          env:
+            - name: ALLOY_OTLP_UPSTREAM
+              value: "tempo:4317"
           ports:
             - name: http
               containerPort: 12345
+            - name: otlp-grpc
+              containerPort: 4317
+            - name: otlp-http
+              containerPort: 4318
           volumeMounts:
             - name: config
               mountPath: /etc/alloy
@@ -138,3 +167,9 @@ spec:
     - name: http
       port: 12345
       targetPort: 12345
+    - name: otlp-grpc
+      port: 4317
+      targetPort: 4317
+    - name: otlp-http
+      port: 4318
+      targetPort: 4318

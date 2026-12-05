@@ -6,3 +6,10 @@ datasources:
     type: loki
     access: proxy
     url: http://loki:3100
+    jsonData:
+      derivedFields:
+        - datasourceUid: tempo
+          matcherType: regex
+          matcherRegex: '"TraceId":"([0-9a-fA-F]+)"'
+          name: TraceId
+          url: "$${__value.raw}"

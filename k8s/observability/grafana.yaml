@@ -18,6 +18,31 @@ data:
         type: loki
         access: proxy
         url: http://loki:3100
+        jsonData:
+          derivedFields:
+            - datasourceUid: tempo
+              matcherType: regex
+              matcherRegex: '"TraceId":"([0-9a-fA-F]+)"'
+              name: TraceId
+              url: "$${__value.raw}"
+      - name: Tempo
+        uid: tempo
+        type: tempo
+        access: proxy
+        url: http://tempo:3200
+        jsonData:
+          tracesToLogsV2:
+            datasourceUid: loki
+            spanStartTimeShift: "-1m"
+            spanEndTimeShift: "1m"
+            filterByTraceID: false
+            filterBySpanID: false
+            customQuery: true
+            query: '{service_name=~"booking-service-.*"} |= "$${__trace.traceId}"'
+          serviceMap:
+            datasourceUid: prometheus
+          nodeGraph:
+            enabled: true
   dashboards.yaml: |
     apiVersion: 1
     providers:

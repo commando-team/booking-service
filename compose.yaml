@@ -8,7 +8,7 @@
       - "8080:8080"
     environment:
       ASPNETCORE_HTTP_PORTS: 8080
-      OTLP_ENDPOINT: http://jaeger:4317
+      OTLP_ENDPOINT: http://alloy:4317
       ConnectionStrings__Mongo: ${MONGO_CONNECTION_STRING:-mongodb://mongo:27017}
       RabbitMQ__Host: rabbit
       RabbitMQ__Username: ${RABBITMQ_USER:-guest}
@@ -20,6 +20,7 @@
     depends_on:
       - mongo
       - rabbit
+      - alloy
     networks:
       - internal
 
@@ -30,7 +31,7 @@
       dockerfile: Worker/Dockerfile
     environment:
       ASPNETCORE_HTTP_PORTS: 8082
-      OTLP_ENDPOINT: http://jaeger:4317
+      OTLP_ENDPOINT: http://alloy:4317
       ConnectionStrings__Mongo: ${MONGO_CONNECTION_STRING:-mongodb://mongo:27017}
       RabbitMQ__Host: rabbit
       RabbitMQ__Username: ${RABBITMQ_USER:-guest}
@@ -41,6 +42,7 @@
     depends_on:
       - mongo
       - rabbit
+      - alloy
     networks:
       - internal
 
@@ -53,7 +55,7 @@
       - "8081:8081"
     environment:
       ASPNETCORE_HTTP_PORTS: 8081
-      OTLP_ENDPOINT: http://jaeger:4317
+      OTLP_ENDPOINT: http://alloy:4317
       RabbitMQ__Host: rabbit
       RabbitMQ__Username: ${RABBITMQ_USER:-guest}
       RabbitMQ__Password: ${RABBITMQ_PASSWORD:-guest}
@@ -62,6 +64,7 @@
       Jwt__Audience: ${JWT_AUDIENCE:-booking-clients}
     depends_on:
       - rabbit
+      - alloy
     networks:
       - internal
 
@@ -99,15 +102,7 @@
       - prometheus_data:/prometheus
     command:
       - --config.file=/etc/prometheus.yaml
-    networks:
-      - internal
-
-  jaeger:
-    container_name: booking-service-jaeger
-    image: jaegertracing/jaeger:2.22.0
-    ports:
-      - "16686:16686"
-      - "4317:4317"
+      - --web.enable-remote-write-receiver
     networks:
       - internal
 
@@ -122,11 +117,24 @@
     networks:
       - internal
 
+  tempo:
+    image: grafana/tempo:3.0.2
+    container_name: booking-service-tempo
+    ports:
+      - "3200:3200"
+    volumes:
+      - ./deployment/tempo.yaml:/etc/tempo.yaml
+      - tempo_data:/var/tempo
+    command: -config.file=/etc/tempo.yaml
+    networks:
+      - internal
+
   alloy:
     image: grafana/alloy:v1.17.1
     container_name: booking-service-alloy
     ports:
       - "12345:12345"
+      - "4317:4317"
     volumes:
       - ./deployment/config.alloy:/etc/alloy/config.alloy:ro
       - /var/run/docker.sock:/var/run/docker.sock
@@ -134,8 +142,11 @@
       - run
       - /etc/alloy/config.alloy
       - --server.http.listen-addr=0.0.0.0:12345
+    environment:
+      - ALLOY_OTLP_UPSTREAM=tempo:4317
     depends_on:
       - loki
+      - tempo
     networks:
       - internal
 
@@ -154,6 +165,7 @@
     depends_on:
       - prometheus
       - loki
+      - tempo
     networks:
       - internal
 
@@ -165,3 +177,4 @@ volumes:
   rabbitmq_data:
   prometheus_data:
   loki_data:
+  tempo_data:

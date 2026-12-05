@@ -1,16 +1,51 @@
-# booking-service
+# BookingService
 
-## QA-проверки
+Сервис бронирования ресурсов (переговорных комнат, оборудования и т.п.) на базе .NET 10, MongoDB, RabbitMQ (MassTransit) и SignalR.
 
-Тесты API находятся в `BookingService/API.Tests` и разделены на два слоя:
+## Архитектура
 
-- `Unit` — бизнес-правила бронирований и ресурсов без внешних сервисов;
-- `Integration` — HTTP-маршруты API, JWT-защита и формат `ProblemDetails`.
+- **API** (`BookingService/API`) — REST API с JWT-авторизацией, CRUD ресурсов и бронирований, подтверждение присутствия (check-in) и публикация событий в RabbitMQ.
+- **Worker** (`BookingService/Worker`) — фоновый сервис с lease-блокировкой в MongoDB. Периодически проверяет неподтверждённые просроченные бронирования, переводит их в статус `AutoCancelled`, освобождает слот и публикует события в RabbitMQ.
+- **Notification** (`BookingService/Notification`) — SignalR-хаб, подписанный на события бронирований из RabbitMQ, для отправки персональных уведомлений и broadcast-сообщений об освобождении слотов.
+- **Shared** (`BookingService/Shared`) — общие контракты событий, перечисления и middleware/фильтры для проброса `X-Correlation-ID`.
+- **Мониторинг и логирование** — Prometheus (метрики), Alloy + Loki (логи), Alloy + Tempo (трассировка), Grafana (дашборды и Explore).
 
-Локальный запуск:
+## Требования
+
+- Docker и Docker Compose
+- Для локальной сборки и тестов: .NET 10 SDK
+
+## Запуск через Docker Compose
+
+1. Создайте файл `.env` в корне репозитория (или скопируйте из `.env.example`):
+
+2. Соберите и запустите контейнеры:
 
 ```bash
-dotnet test BookingService/API.Tests/API.Tests.csproj --configuration Release
+docker compose up -d --build
 ```
 
-Integration-тесты используют окружение `Testing`: RabbitMQ заменён на in-memory транспорт, MongoDB не требуется для проверяемых маршрутов. В CI дополнительно сохраняются TRX-результаты и Cobertura coverage.
+3. Остановка:
+
+```bash
+docker compose down
+```
+
+## Запуск тестов
+
+```bash
+dotnet test BookingService/BookingService.sln
+```
+
+## Доступные сервисы и ссылки (после запуска)
+
+- **API (Swagger UI):** http://localhost:8080/swagger
+- **Notification (SignalR Hub):** http://localhost:8081/notification
+- **Notification (AsyncAPI UI):** http://localhost:8081/asyncapi/ui/index.html
+- **Notification (AsyncAPI JSON):** http://localhost:8081/asyncapi/asyncapi.json
+- **Grafana:** http://localhost:3000
+- **RabbitMQ Management UI:** http://localhost:15672 (по умолчанию `guest` / `guest`)
+- **Prometheus:** http://localhost:9090
+- **Grafana Alloy UI:** http://localhost:12345
+- **Loki API:** http://localhost:3100
+- **Tempo API:** http://localhost:3200

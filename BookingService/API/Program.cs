@@ -110,6 +110,7 @@ builder.Services.AddOpenTelemetry()
     );
 
 builder.Services.AddScoped<IWaitlistRepository, WaitlistRepository>();
+builder.Services.AddScoped<IWaitlistService, WaitlistService>();
 builder.Services.AddScoped<IJwtService, JwtService>();
 builder.Services.AddScoped<IPasswordHasher, PasswordHasher>();
 builder.Services.AddScoped<IAuthService, AuthService>();
@@ -126,6 +127,8 @@ builder.Services.AddSingleton(new MongoClient(connectionString).GetDatabase("boo
 
 builder.Services.AddMassTransit(x =>
 {
+    x.AddConsumers(typeof(Program).Assembly);
+
     x.UsingRabbitMq((context, cfg) =>
     {
         var rabbitHost = builder.Configuration["RabbitMQ:Host"] ?? "localhost";
@@ -134,6 +137,7 @@ builder.Services.AddMassTransit(x =>
             h.Password("guest");
         });
         cfg.UseMessageRetry(r => r.Immediate(2));
+        cfg.ConfigureEndpoints(context);
     });
 });
 

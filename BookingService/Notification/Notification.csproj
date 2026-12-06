@@ -8,29 +8,18 @@
     </PropertyGroup>
 
     <ItemGroup>
-      <PackageReference Include="MassTransit.RabbitMQ" Version="8.5.12" />
-      <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.14" />
-      <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />
-      <PackageReference Include="OpenTelemetry.Exporter.Prometheus.AspNetCore" Version="1.20.1-beta.1" />
-      <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
-      <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.21.0" />
-      <PackageReference Include="OpenTelemetry.Instrumentation.Http" Version="1.21.0" />
-      <PackageReference Include="Saunter" Version="0.13.0" />
-      <PackageReference Include="Serilog" Version="4.4.0" />
-      <PackageReference Include="Serilog.AspNetCore" Version="11.0.0" />
-      <PackageReference Include="Serilog.Enrichers.Span" Version="3.1.0" />
-      <PackageReference Include="Serilog.Sinks.Console" Version="6.1.1" />
-      <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.23.0" />
+        <Content Include="..\.dockerignore">
+            <Link>.dockerignore</Link>
+        </Content>
     </ItemGroup>
 
     <ItemGroup>
-      <ProjectReference Include="..\Shared\Shared.csproj" />
+        <PackageReference Include="MassTransit.RabbitMQ" Version="8.5.12" />
+        <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.14" />
     </ItemGroup>
 
     <ItemGroup>
-      <Content Include="..\.dockerignore">
-        <Link>.dockerignore</Link>
-      </Content>
+        <ProjectReference Include="..\Shared\Shared.csproj" />
     </ItemGroup>
 
 </Project>

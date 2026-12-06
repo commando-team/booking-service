@@ -4,8 +4,10 @@ using API.Interfaces;
 using API.Options;
 using API.Repositories;
 using API.Services;
+using API.Telemetry;
 using MassTransit;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
@@ -18,17 +20,42 @@ using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 using Serilog;
 using Serilog.Enrichers.Span;
+using Serilog.Events;
+using Serilog.Formatting.Json;
+using Shared.Correlation;
+using Shared.Middleware;
 
 BsonSerializer.RegisterSerializer(new GuidSerializer(GuidRepresentation.Standard));
 
 Log.Logger = new LoggerConfiguration()
+    .MinimumLevel.Information()
+    .MinimumLevel.Override("Microsoft.AspNetCore", LogEventLevel.Warning)
+    .Enrich.FromLogContext()
     .Enrich.WithSpan()
-    .WriteTo.Console()
+    .Enrich.WithProperty("Service", "API")
+    .WriteTo.Console(new JsonFormatter())
     .CreateLogger();
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddSerilog();
+builder.Services.AddSerilog((services, lc) => lc
+    .ReadFrom.Configuration(builder.Configuration)
+    .MinimumLevel.Information()
+    .MinimumLevel.Override("Microsoft.AspNetCore", LogEventLevel.Warning)
+    .Enrich.FromLogContext()
+    .Enrich.WithSpan()
+    .Enrich.WithProperty("Service", "API")
+    .WriteTo.Console(new JsonFormatter()));
+
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("Frontend", policy =>
+        policy
+            .SetIsOriginAllowed(_ => true)
+            .AllowAnyHeader()
+            .AllowAnyMethod()
+            .AllowCredentials());
+});
 
 builder.Services.AddSwaggerGen(options =>
 {
@@ -56,6 +83,7 @@ builder.Services.AddProblemDetails();
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddRouting(options => options.LowercaseUrls = true);
+builder.Services.AddHealthChecks();
 
 builder.Services.AddOptions<JwtOptions>()
     .BindConfiguration(JwtOptions.SectionName)
@@ -86,28 +114,28 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
 builder.Services.AddAuthorization();
 
 builder.Services.AddOpenTelemetry()
-    .ConfigureResource(resource => resource.AddService(builder.Environment.ApplicationName))
+    .ConfigureResource(resource => resource.AddService("API"))
     .WithMetrics(metrics => metrics
         .AddAspNetCoreInstrumentation()
-        .AddPrometheusExporter()
-    )
+        .AddMeter(BookingMetrics.MeterName)
+        .AddPrometheusExporter())
     .WithTracing(tracing =>
+    {
+        tracing.AddAspNetCoreInstrumentation();
+        tracing.AddHttpClientInstrumentation();
+        tracing.AddSource("MassTransit");
+        tracing.AddSource("MongoDB.Driver");
+
+        var tracingOtlpEndpoint = builder.Configuration["OTLP_ENDPOINT"];
+        if (!string.IsNullOrEmpty(tracingOtlpEndpoint))
         {
-            tracing.AddAspNetCoreInstrumentation();
-            tracing.AddHttpClientInstrumentation();
-            tracing.AddSource("MongoDB.Driver");
-            
-            var tracingOtlpEndpoint = builder.Configuration["OTLP_ENDPOINT"];
-            if (!string.IsNullOrEmpty(tracingOtlpEndpoint))
-            {
-                tracing.AddOtlpExporter(options => options.Endpoint = new Uri(tracingOtlpEndpoint));
-            }
-            else
-            {
-                tracing.AddConsoleExporter();
-            }
+            tracing.AddOtlpExporter(options => options.Endpoint = new Uri(tracingOtlpEndpoint));
         }
-    );
+    });
+
+builder.Services.AddScoped(typeof(CorrelationIdPublishFilter<>));
+builder.Services.AddScoped(typeof(CorrelationIdSendFilter<>));
+builder.Services.AddScoped(typeof(CorrelationIdConsumeFilter<>));
 
 builder.Services.AddScoped<IWaitlistRepository, WaitlistRepository>();
 builder.Services.AddScoped<IWaitlistService, WaitlistService>();
@@ -122,7 +150,8 @@ builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IResourceRepository, ResourceRepository>();
 builder.Services.AddScoped<IBookingRepository, BookingRepository>();
 
-var connectionString = builder.Configuration.GetConnectionString("Mongo");
+var connectionString = builder.Configuration.GetConnectionString("Mongo")
+                       ?? "mongodb://localhost:27017";
 builder.Services.AddSingleton(new MongoClient(connectionString).GetDatabase("booking-service"));
 
 builder.Services.AddMassTransit(x =>
@@ -132,20 +161,31 @@ builder.Services.AddMassTransit(x =>
     x.UsingRabbitMq((context, cfg) =>
     {
         var rabbitHost = builder.Configuration["RabbitMQ:Host"] ?? "localhost";
-        cfg.Host(rabbitHost, "/", h => {
-            h.Username("guest");
-            h.Password("guest");
+        var rabbitUser = builder.Configuration["RabbitMQ:Username"] ?? "guest";
+        var rabbitPass = builder.Configuration["RabbitMQ:Password"] ?? "guest";
+        cfg.Host(rabbitHost, "/", h =>
+        {
+            h.Username(rabbitUser);
+            h.Password(rabbitPass);
         });
         cfg.UseMessageRetry(r => r.Immediate(2));
+        cfg.UsePublishFilter(typeof(CorrelationIdPublishFilter<>), context);
+        cfg.UseSendFilter(typeof(CorrelationIdSendFilter<>), context);
+        cfg.UseConsumeFilter(typeof(CorrelationIdConsumeFilter<>), context);
         cfg.ConfigureEndpoints(context);
     });
 });
 
 var app = builder.Build();
 
+app.UseMiddleware<CorrelationIdMiddleware>();
+
 app.MapPrometheusScrapingEndpoint();
+app.MapHealthChecks("/healthz", new HealthCheckOptions { Predicate = _ => false });
+app.MapHealthChecks("/readyz", new HealthCheckOptions { Predicate = _ => false });
 
 app.UseExceptionHandler();
+app.UseCors("Frontend");
 
 app.UseSwagger();
 app.UseSwaggerUI();
@@ -158,3 +198,5 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
+
+public partial class Program;

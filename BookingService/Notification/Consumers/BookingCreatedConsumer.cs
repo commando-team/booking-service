@@ -1,7 +1,9 @@
-using System.Text.Json;
+﻿using System.Diagnostics;
 using MassTransit;
 using Microsoft.AspNetCore.SignalR;
 using Notification.Hubs;
+using Shared.Correlation;
+using Shared.Enums;
 using Shared.Events;
 
 namespace Notification.Consumers;
@@ -12,19 +14,30 @@ public class BookingCreatedConsumer(
 {
     public async Task Consume(ConsumeContext<BookingCreatedEvent> context)
     {
-        var @event = context.Message;
-        var payload = JsonSerializer.Serialize(@event);
+        var evt = context.Message;
+        var traceId = Activity.Current?.TraceId.ToString();
+        var correlationId = CorrelationContext.Current;
+
+        var message = new BookingNotificationMessage(
+            evt.BookingId,
+            evt.ResourceId,
+            evt.UserId,
+            BookingStatus.Pending,
+            $"Создана бронь с {evt.From:HH:mm} до {evt.To:HH:mm}. Ожидает подтверждения.",
+            evt.CreatedAt,
+            correlationId,
+            traceId);
 
         await hubContext.Clients
-            .Group(@event.ResourceId.ToString())
-            .OnBookingCreatedEvent(payload);
+            .Group(evt.ResourceId.ToString())
+            .OnBookingCreated(message);
 
         await hubContext.Clients
-            .Group(NotificationHub.UserGroup(@event.UserId))
-            .OnBookingCreatedEvent(payload);
+            .Group(NotificationHub.UserGroup(evt.UserId))
+            .OnBookingCreated(message);
 
         logger.LogInformation(
-            "Sent BookingCreatedEvent notification for booking {BookingId} (resource {ResourceId})",
-            @event.BookingId, @event.ResourceId);
+            "Sent OnBookingCreated notification for booking {BookingId} (resource {ResourceId})",
+            evt.BookingId, evt.ResourceId);
     }
 }

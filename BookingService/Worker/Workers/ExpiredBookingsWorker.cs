@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using MassTransit;
 using MongoDB.Driver;
 using Shared.Enums;
@@ -9,10 +10,13 @@ namespace Worker.Workers;
 
 public class ExpiredBookingsWorker : BackgroundService
 {
+    public const string ActivitySourceName = "BookingService.Worker";
     private const string LockKey = "expired-bookings-processor";
+    private static readonly ActivitySource ActivitySource = new(ActivitySourceName);
+
     private readonly IMongoCollection<Booking> _bookingsCollection;
-    private readonly ILeaseLockService _leaseLock; // Внедряем напрямую, так как это Singleton
-    private readonly IServiceProvider _serviceProvider; // Нужен только для получения Scoped IPublishEndpoint
+    private readonly ILeaseLockService _leaseLock;
+    private readonly IServiceProvider _serviceProvider;
     private readonly IConfiguration _configuration;
     private readonly ILogger<ExpiredBookingsWorker> _logger;
 
@@ -34,9 +38,10 @@ public class ExpiredBookingsWorker : BackgroundService
     {
         var intervalSeconds = _configuration.GetValue("Worker:ScanIntervalSeconds", 30);
         var leaseDurationSeconds = _configuration.GetValue("Worker:LeaseDurationSeconds", 45);
-        var cancelThresholdMinutes = _configuration.GetValue("Worker:ExpirationMinutes", 15); 
+        var cancelThresholdMinutes = _configuration.GetValue("Worker:ExpirationMinutes", 15);
 
-        _logger.LogInformation("ExpiredBookingsWorker started. Interval: {Interval}s, Cancel threshold: {Threshold}m before booking start.",
+        _logger.LogInformation(
+            "ExpiredBookingsWorker started. Interval: {Interval}s, Cancel threshold: {Threshold}m before booking start.",
             intervalSeconds, cancelThresholdMinutes);
 
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(intervalSeconds));
@@ -46,8 +51,8 @@ public class ExpiredBookingsWorker : BackgroundService
             try
             {
                 var acquired = await _leaseLock.TryAcquireAsync(
-                    LockKey, 
-                    TimeSpan.FromSeconds(leaseDurationSeconds), 
+                    LockKey,
+                    TimeSpan.FromSeconds(leaseDurationSeconds),
                     stoppingToken);
 
                 if (!acquired)
@@ -74,7 +79,10 @@ public class ExpiredBookingsWorker : BackgroundService
         }
     }
 
-    private async Task ProcessExpiredBookingsAsync(int cancelThresholdMinutes, IPublishEndpoint publishEndpoint, CancellationToken ct)
+    private async Task ProcessExpiredBookingsAsync(
+        int cancelThresholdMinutes,
+        IPublishEndpoint publishEndpoint,
+        CancellationToken ct)
     {
         var threshold = DateTimeOffset.UtcNow.AddMinutes(cancelThresholdMinutes);
 
@@ -90,10 +98,16 @@ public class ExpiredBookingsWorker : BackgroundService
             return;
         }
 
-        _logger.LogInformation("Found {Count} unconfirmed booking(s) starting soon (within {Minutes} mins) or already started.", expiredBookings.Count, cancelThresholdMinutes);
+        _logger.LogInformation(
+            "Found {Count} unconfirmed booking(s) starting soon (within {Minutes} mins) or already started.",
+            expiredBookings.Count, cancelThresholdMinutes);
 
         foreach (var booking in expiredBookings)
         {
+            using var activity = ActivitySource.StartActivity("AutoCancelExpiredBooking");
+            activity?.SetTag("booking.id", booking.Id.ToString());
+            activity?.SetTag("resource.id", booking.ResourceId.ToString());
+
             var updateFilter = Builders<Booking>.Filter.And(
                 Builders<Booking>.Filter.Eq(b => b.Id, booking.Id),
                 Builders<Booking>.Filter.Eq(b => b.Status, BookingStatus.Pending)
@@ -117,9 +131,13 @@ public class ExpiredBookingsWorker : BackgroundService
                     booking.Id,
                     booking.ResourceId,
                     booking.UserId,
+                    booking.From,
+                    booking.To,
                     now), ct);
 
-                _logger.LogInformation("Booking {BookingId} auto-cancelled because it wasn't confirmed 15 minutes before start. Slot freed.", booking.Id);
+                _logger.LogInformation(
+                    "Booking {BookingId} auto-cancelled because it wasn't confirmed {Minutes} minutes before start. Slot freed.",
+                    booking.Id, cancelThresholdMinutes);
             }
         }
     }

@@ -2,6 +2,7 @@ using API.Entities;
 using API.Exceptions;
 using API.Interfaces;
 using API.Repositories;
+using API.Telemetry;
 using MassTransit;
 using Shared.Enums;
 using Shared.Events;
@@ -126,6 +127,7 @@ public class WaitlistService(
                 continue;
 
             await bookingRepository.AddAsync(newBooking);
+            BookingMetrics.BookingCreated();
 
             await publishEndpoint.Publish(new BookingCreatedEvent(
                 newBooking.Id,

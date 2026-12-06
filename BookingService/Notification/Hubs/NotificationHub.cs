@@ -6,7 +6,9 @@ namespace Notification.Hubs;
 
 public class NotificationHub : Hub<INotificationClient>
 {
-    public static string UserGroup(Guid userId) => $"user:{userId}";
+    public static string UserGroup(string userId) => $"user:{userId}";
+
+    public static string UserGroup(Guid userId) => UserGroup(userId.ToString());
 
     public override async Task OnConnectedAsync()
     {
@@ -39,5 +41,25 @@ public class NotificationHub : Hub<INotificationClient>
         }
 
         await Groups.RemoveFromGroupAsync(Context.ConnectionId, resourceId);
+    }
+
+    public async Task SubscribeToUser(string userId)
+    {
+        if (string.IsNullOrWhiteSpace(userId))
+        {
+            throw new HubException("Invalid user ID.");
+        }
+
+        await Groups.AddToGroupAsync(Context.ConnectionId, UserGroup(userId.Trim()));
+    }
+
+    public async Task UnsubscribeFromUser(string userId)
+    {
+        if (string.IsNullOrWhiteSpace(userId))
+        {
+            return;
+        }
+
+        await Groups.RemoveFromGroupAsync(Context.ConnectionId, UserGroup(userId.Trim()));
     }
 }

@@ -1,0 +1,27 @@
+# У Prometheus нет своей авторизации, поэтому закрываем его basic auth на ingress.
+# Отдельный Ingress, потому что rewrite и auth-аннотации действуют на весь ресурс:
+# /prometheus/<путь> -> /<путь>, внутри кластера Prometheus остаётся на корне
+# (Grafana и Alloy ходят в него как раньше).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: prometheus-ingress
+  namespace: booking-service
+  annotations:
+    nginx.ingress.kubernetes.io/use-regex: "true"
+    nginx.ingress.kubernetes.io/rewrite-target: /$2
+    nginx.ingress.kubernetes.io/auth-type: basic
+    nginx.ingress.kubernetes.io/auth-secret: prometheus-basic-auth
+    nginx.ingress.kubernetes.io/auth-realm: "Prometheus"
+spec:
+  ingressClassName: nginx
+  rules:
+    - http:
+        paths:
+          - path: /prometheus(/|$)(.*)
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: prometheus
+                port:
+                  number: 9090

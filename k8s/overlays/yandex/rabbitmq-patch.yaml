@@ -1,0 +1,15 @@
+# Management UI RabbitMQ работает из /rabbitmq. Префикс задаём в самом RabbitMQ,
+# а не через rewrite в ingress: rewrite декодирует %2F (vhost "/") в URL API и ломает UI.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rabbit
+  namespace: booking-service
+spec:
+  template:
+    spec:
+      containers:
+        - name: rabbit
+          env:
+            - name: RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS
+              value: '-rabbitmq_management path_prefix "/rabbitmq"'

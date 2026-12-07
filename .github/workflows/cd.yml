@@ -1,0 +1,175 @@
+name: CD
+
+# build -> test -> lint (QA) -> docker-build -> push (GHCR) -> deploy (k3s на VM в Яндекс Облаке)
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: cd-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE_PREFIX: ghcr.io/commando-team
+
+jobs:
+  qa:
+    uses: ./.github/workflows/ci.yml
+
+  images:
+    needs: qa
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - name: api
+            context: ./BookingService
+            dockerfile: ./BookingService/API/Dockerfile
+          - name: worker
+            context: ./BookingService
+            dockerfile: ./BookingService/Worker/Dockerfile
+          - name: notification
+            context: ./BookingService
+            dockerfile: ./BookingService/Notification/Dockerfile
+          - name: frontend
+            context: ./frontend
+            dockerfile: ./frontend/Dockerfile
+            # фронт ходит в API и хаб через тот же ingress, с которого открыт
+            build-args: |
+              VITE_API_URL=/
+              VITE_NOTIFICATION_URL=/notification
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          build-args: ${{ matrix.build-args }}
+          push: true
+          tags: |
+            ${{ env.IMAGE_PREFIX }}/booking-service-${{ matrix.name }}:${{ github.sha }}
+            ${{ env.IMAGE_PREFIX }}/booking-service-${{ matrix.name }}:latest
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+  deploy:
+    needs: images
+    # Деплой выключен, пока VM не готова. Включение: Settings -> Secrets and variables ->
+    # Actions -> Variables -> DEPLOY_ENABLED = true
+    if: vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: production
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Pin image tags to this commit
+        run: |
+          sed -i "s/newTag: latest/newTag: ${GITHUB_SHA}/" k8s/overlays/yandex/kustomization.yaml
+          grep -c "newTag: ${GITHUB_SHA}" k8s/overlays/yandex/kustomization.yaml
+
+      - name: Render Kubernetes secrets
+        env:
+          JWT_KEY: ${{ secrets.JWT_KEY }}
+          RABBITMQ_PASSWORD: ${{ secrets.RABBITMQ_PASSWORD }}
+          GRAFANA_ADMIN_PASSWORD: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
+          PROMETHEUS_BASIC_AUTH_PASSWORD: ${{ secrets.PROMETHEUS_BASIC_AUTH_PASSWORD }}
+          GHCR_PULL_TOKEN: ${{ secrets.GHCR_PULL_TOKEN }}
+        run: |
+          set -euo pipefail
+          for name in JWT_KEY RABBITMQ_PASSWORD GRAFANA_ADMIN_PASSWORD PROMETHEUS_BASIC_AUTH_PASSWORD; do
+            if [ -z "${!name}" ]; then echo "::error::GitHub secret $name is not set"; exit 1; fi
+          done
+
+          mkdir -p bundle
+          ns=(--namespace booking-service --dry-run=client -o yaml)
+          {
+            kubectl create secret generic booking-secrets "${ns[@]}" \
+              --from-literal=Jwt__Key="$JWT_KEY" \
+              --from-literal=RabbitMQ__Username=booking \
+              --from-literal=RabbitMQ__Password="$RABBITMQ_PASSWORD" \
+              --from-literal=ConnectionStrings__Mongo=mongodb://mongo:27017
+            echo "---"
+            kubectl create secret generic grafana-secrets "${ns[@]}" \
+              --from-literal=admin-password="$GRAFANA_ADMIN_PASSWORD"
+            echo "---"
+            kubectl create secret generic prometheus-basic-auth "${ns[@]}" \
+              --from-literal=auth="admin:$(openssl passwd -apr1 "$PROMETHEUS_BASIC_AUTH_PASSWORD")"
+            # Нужен, только если пакеты в GHCR приватные: PAT с правом read:packages
+            if [ -n "$GHCR_PULL_TOKEN" ]; then
+              echo "---"
+              kubectl create secret docker-registry ghcr-pull "${ns[@]}" \
+                --docker-server=ghcr.io \
+                --docker-username="${{ github.repository_owner }}" \
+                --docker-password="$GHCR_PULL_TOKEN"
+            fi
+          } > bundle/secrets.yaml
+
+      - name: Pack manifests
+        run: |
+          cp -r k8s bundle/k8s
+          mkdir -p bundle/dashboards
+          cp deployment/grafana/dashboards/*.json bundle/dashboards/
+          cp scripts/deploy-remote.sh bundle/
+          tar czf bundle.tgz -C bundle .
+
+      - name: Set up SSH
+        env:
+          VM_SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+          VM_HOST: ${{ secrets.VM_HOST }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VM_SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -H "$VM_HOST" >> ~/.ssh/known_hosts
+
+      - name: Deploy to k3s
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+          VM_USER: ${{ secrets.VM_USER }}
+        run: |
+          set -euo pipefail
+          ssh_opts=(-i "$HOME/.ssh/id_deploy" -o BatchMode=yes)
+          scp "${ssh_opts[@]}" bundle.tgz "$VM_USER@$VM_HOST:/tmp/booking-bundle.tgz"
+          ssh "${ssh_opts[@]}" "$VM_USER@$VM_HOST" 'bash -s' <<'EOF'
+          set -euo pipefail
+          rm -rf ~/booking-deploy && mkdir -p ~/booking-deploy
+          tar xzf /tmp/booking-bundle.tgz -C ~/booking-deploy
+          rm -f /tmp/booking-bundle.tgz
+          bash ~/booking-deploy/deploy-remote.sh ~/booking-deploy
+          EOF
+
+      - name: Smoke test
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+        run: |
+          set -euo pipefail
+          for path in / /swagger/index.html /grafana/login; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --retry 10 --retry-delay 6 --retry-all-errors "http://$VM_HOST$path")
+            echo "$path -> $code"
+            [ "$code" = 200 ] || exit 1
+          done
+
+      - name: Clean up SSH key
+        if: always()
+        run: rm -f ~/.ssh/id_deploy

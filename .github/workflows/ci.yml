@@ -3,6 +3,8 @@ name: QA
 on:
   pull_request:
   push:
+ 
+  workflow_call:
 
 jobs:
   test:
@@ -42,3 +44,29 @@ jobs:
           path: |
             **/TestResults/**/*.trx
             **/TestResults/**/coverage.cobertura.xml
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run lint
+
+      - name: Build
+        run: npm run build

@@ -119,9 +119,10 @@ builder.Services.AddMassTransit(x =>
     x.UsingRabbitMq((context, cfg) =>
     {
         var rabbitHost = builder.Configuration["RabbitMQ:Host"] ?? "localhost";
+        var rabbitPort = builder.Configuration.GetValue<ushort>("RabbitMQ:Port", 5672);
         var rabbitUser = builder.Configuration["RabbitMQ:Username"] ?? "guest";
         var rabbitPass = builder.Configuration["RabbitMQ:Password"] ?? "guest";
-        cfg.Host(rabbitHost, "/", h =>
+        cfg.Host(rabbitHost, rabbitPort, "/", h =>
         {
             h.Username(rabbitUser);
             h.Password(rabbitPass);
@@ -153,3 +154,5 @@ if (hasJwtAuth)
 app.MapHub<NotificationHub>("/notification");
 
 app.Run();
+
+public sealed class NotificationProgram;

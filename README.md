@@ -37,6 +37,8 @@ docker compose down
 dotnet test BookingService/BookingService.sln
 ```
 
+Для полного E2E-сценария нужен работающий Docker daemon. Testcontainers автоматически поднимает временные MongoDB и RabbitMQ, запускает API, Worker и Notification, а после теста останавливает и удаляет контейнеры. Сценарий проверяет авторизацию, создание ресурса и брони, сохранение и смену статуса в MongoDB, события RabbitMQ и уведомления SignalR.
+
 ## Доступные сервисы и ссылки (после запуска)
 
 - **API (Swagger UI):** http://localhost:8080/swagger

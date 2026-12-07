@@ -14,7 +14,14 @@ using Shared.Correlation;
 using Worker.Services;
 using Worker.Workers;
 
-BsonSerializer.RegisterSerializer(new GuidSerializer(GuidRepresentation.Standard));
+try
+{
+    BsonSerializer.RegisterSerializer(new GuidSerializer(GuidRepresentation.Standard));
+}
+catch (BsonSerializationException)
+{
+    // The test host can load API and Worker in the same process.
+}
 
 Log.Logger = new LoggerConfiguration()
     .MinimumLevel.Information()
@@ -67,9 +74,10 @@ builder.Services.AddMassTransit(x =>
     x.UsingRabbitMq((context, cfg) =>
     {
         var rabbitHost = builder.Configuration["RabbitMQ:Host"] ?? "localhost";
+        var rabbitPort = builder.Configuration.GetValue<ushort>("RabbitMQ:Port", 5672);
         var rabbitUser = builder.Configuration["RabbitMQ:Username"] ?? "guest";
         var rabbitPass = builder.Configuration["RabbitMQ:Password"] ?? "guest";
-        cfg.Host(rabbitHost, "/", h =>
+        cfg.Host(rabbitHost, rabbitPort, "/", h =>
         {
             h.Username(rabbitUser);
             h.Password(rabbitPass);
@@ -93,3 +101,5 @@ app.MapHealthChecks("/healthz", new HealthCheckOptions { Predicate = _ => false 
 app.MapHealthChecks("/readyz", new HealthCheckOptions { Predicate = _ => false });
 
 app.Run();
+
+public sealed class WorkerProgram;

@@ -57,6 +57,18 @@ public class BookingServiceTests
     }
 
     [Test]
+    public void CreateBooking_WhenStartIsInPast_ThrowsBadRequest()
+    {
+        var from = DateTimeOffset.UtcNow.AddMinutes(-1);
+
+        Assert.That(
+            async () => await _sut.CreateBooking(_resourceId, from, from.AddHours(1)),
+            Throws.TypeOf<BadRequestException>());
+
+        _resources.Verify(x => x.GetByIdAsync(It.IsAny<Guid>()), Times.Never);
+    }
+
+    [Test]
     public void CreateBooking_WhenResourceIsMissing_ThrowsNotFound()
     {
         _resources.Setup(x => x.GetByIdAsync(_resourceId)).ReturnsAsync((BookableResource?)null);
@@ -92,6 +104,64 @@ public class BookingServiceTests
     }
 
     [Test]
+    public async Task CreateBooking_WhenSlotIsAvailable_PersistsAndPublishesEvent()
+    {
+        var resource = new BookableResource(_userId, "Room A");
+        var from = DateTimeOffset.UtcNow.AddHours(2);
+        Booking? created = null;
+        _resources.Setup(x => x.GetByIdAsync(_resourceId)).ReturnsAsync(resource);
+        _bookings.Setup(x => x.GetByTimeSpanAsync(_resourceId, from, from.AddHours(1)))
+            .ReturnsAsync((Booking?)null);
+        _bookings.Setup(x => x.AddAsync(It.IsAny<Booking>()))
+            .Callback<Booking>(booking => created = booking)
+            .Returns(Task.CompletedTask);
+
+        var bookingId = await _sut.CreateBooking(_resourceId, from, from.AddHours(1));
+
+        Assert.That(created, Is.Not.Null);
+        Assert.That(bookingId, Is.EqualTo(created!.Id));
+        Assert.That(created.ResourceId, Is.EqualTo(_resourceId));
+        Assert.That(created.UserId, Is.EqualTo(_userId));
+        Assert.That(created.Status, Is.EqualTo(BookingStatus.Pending));
+        _publisher.Verify(x => x.Publish(It.Is<BookingCreatedEvent>(e =>
+            e.BookingId == bookingId && e.ResourceId == _resourceId && e.UserId == _userId),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public async Task GetBooking_WhenBookingExists_ReturnsIt()
+    {
+        var booking = new Booking(_resourceId, _userId, DateTimeOffset.UtcNow.AddHours(2), DateTimeOffset.UtcNow.AddHours(3));
+        _bookings.Setup(x => x.GetByIdAsync(booking.Id)).ReturnsAsync(booking);
+
+        var result = await _sut.GetBooking(booking.Id);
+
+        Assert.That(result, Is.SameAs(booking));
+    }
+
+    [Test]
+    public void GetBooking_WhenBookingDoesNotExist_ThrowsNotFound()
+    {
+        _bookings.Setup(x => x.GetByIdAsync(_resourceId)).ReturnsAsync((Booking?)null);
+
+        Assert.That(async () => await _sut.GetBooking(_resourceId), Throws.TypeOf<NotFoundException>());
+    }
+
+    [Test]
+    public async Task GetUserBookings_ReturnsRepositoryResults()
+    {
+        IReadOnlyList<Booking> expected =
+        [
+            new Booking(_resourceId, _userId, DateTimeOffset.UtcNow.AddHours(2), DateTimeOffset.UtcNow.AddHours(3))
+        ];
+        _bookings.Setup(x => x.GetByUserIdAsync(_userId)).ReturnsAsync(expected);
+
+        var result = await _sut.GetUserBookings(_userId);
+
+        Assert.That(result, Is.SameAs(expected));
+    }
+
+    [Test]
     public void ConfirmBooking_WhenBookingBelongsToAnotherUser_ThrowsForbidden()
     {
         var booking = new Booking(
@@ -106,6 +176,43 @@ public class BookingServiceTests
             Throws.TypeOf<ForbiddenException>());
 
         _bookings.Verify(x => x.UpdateStatusAsync(It.IsAny<Guid>(), It.IsAny<BookingStatus>()), Times.Never);
+    }
+
+    [Test]
+    public void ConfirmBooking_WhenBookingDoesNotExist_ThrowsNotFound()
+    {
+        _bookings.Setup(x => x.GetByIdAsync(_resourceId)).ReturnsAsync((Booking?)null);
+
+        Assert.That(async () => await _sut.ConfirmBooking(_resourceId), Throws.TypeOf<NotFoundException>());
+    }
+
+    [TestCase(BookingStatus.Cancelled)]
+    [TestCase(BookingStatus.AutoCancelled)]
+    public void ConfirmBooking_WhenBookingWasCancelled_ThrowsBadRequest(BookingStatus status)
+    {
+        var booking = new Booking(
+            Guid.NewGuid(), _resourceId, _userId,
+            DateTimeOffset.UtcNow.AddHours(2), DateTimeOffset.UtcNow.AddHours(3), status);
+        _bookings.Setup(x => x.GetByIdAsync(booking.Id)).ReturnsAsync(booking);
+
+        Assert.That(async () => await _sut.ConfirmBooking(booking.Id), Throws.TypeOf<BadRequestException>());
+        _bookings.Verify(x => x.UpdateStatusAsync(It.IsAny<Guid>(), It.IsAny<BookingStatus>()), Times.Never);
+    }
+
+    [Test]
+    public async Task ConfirmBooking_WhenPending_ChangesStatusAndPublishesEvent()
+    {
+        var booking = new Booking(
+            _resourceId, _userId,
+            DateTimeOffset.UtcNow.AddHours(2), DateTimeOffset.UtcNow.AddHours(3));
+        _bookings.Setup(x => x.GetByIdAsync(booking.Id)).ReturnsAsync(booking);
+
+        await _sut.ConfirmBooking(booking.Id);
+
+        _bookings.Verify(x => x.UpdateStatusAsync(booking.Id, BookingStatus.Confirmed), Times.Once);
+        _publisher.Verify(x => x.Publish(It.Is<BookingStatusChangedEvent>(e =>
+            e.BookingId == booking.Id && e.Status == BookingStatus.Confirmed),
+            It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Test]
@@ -141,5 +248,40 @@ public class BookingServiceTests
         _bookings.Verify(x => x.UpdateStatusAsync(booking.Id, BookingStatus.Cancelled), Times.Once);
         _publisher.Verify(x => x.Publish(It.IsAny<BookingCancelledEvent>(), It.IsAny<CancellationToken>()), Times.Once);
         _publisher.Verify(x => x.Publish(It.IsAny<BookingStatusChangedEvent>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public void CancelBooking_WhenBookingDoesNotExist_ThrowsNotFound()
+    {
+        _bookings.Setup(x => x.GetByIdAsync(_resourceId)).ReturnsAsync((Booking?)null);
+
+        Assert.That(async () => await _sut.CancelBooking(_resourceId), Throws.TypeOf<NotFoundException>());
+    }
+
+    [Test]
+    public void CancelBooking_WhenBookingBelongsToAnotherUser_ThrowsForbidden()
+    {
+        var booking = new Booking(
+            _resourceId, Guid.NewGuid(),
+            DateTimeOffset.UtcNow.AddHours(2), DateTimeOffset.UtcNow.AddHours(3));
+        _bookings.Setup(x => x.GetByIdAsync(booking.Id)).ReturnsAsync(booking);
+
+        Assert.That(async () => await _sut.CancelBooking(booking.Id), Throws.TypeOf<ForbiddenException>());
+        _bookings.Verify(x => x.UpdateStatusAsync(It.IsAny<Guid>(), It.IsAny<BookingStatus>()), Times.Never);
+    }
+
+    [TestCase(BookingStatus.Cancelled)]
+    [TestCase(BookingStatus.AutoCancelled)]
+    public async Task CancelBooking_WhenAlreadyCancelled_IsIdempotent(BookingStatus status)
+    {
+        var booking = new Booking(
+            Guid.NewGuid(), _resourceId, _userId,
+            DateTimeOffset.UtcNow.AddHours(2), DateTimeOffset.UtcNow.AddHours(3), status);
+        _bookings.Setup(x => x.GetByIdAsync(booking.Id)).ReturnsAsync(booking);
+
+        await _sut.CancelBooking(booking.Id);
+
+        _bookings.Verify(x => x.UpdateStatusAsync(It.IsAny<Guid>(), It.IsAny<BookingStatus>()), Times.Never);
+        _publisher.Verify(x => x.Publish(It.IsAny<object>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 }

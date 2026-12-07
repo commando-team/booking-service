@@ -97,4 +97,111 @@ public class ResourceServiceTests
         Assert.That(result.TotalPages, Is.EqualTo(1));
         Assert.That(result.Items.Single().BookedSlots, Has.Count.EqualTo(1));
     }
+
+    [Test]
+    public async Task GetResources_WhenPageIsEmpty_ReturnsEmptyResultWithoutQueryingBookings()
+    {
+        _resources.Setup(x => x.GetPagedAsync(null, null, 1, 10))
+            .ReturnsAsync(((IReadOnlyList<BookableResource>)Array.Empty<BookableResource>(), 0L));
+
+        var result = await _sut.GetResources(new API.Dto.Resource.GetResourcesFilterQuery
+        {
+            Page = 1,
+            PageSize = 10
+        });
+
+        Assert.That(result.Items, Is.Empty);
+        Assert.That(result.TotalCount, Is.Zero);
+        Assert.That(result.TotalPages, Is.Zero);
+        _bookings.Verify(x => x.GetActiveBookingsByResourceIdsAsync(
+            It.IsAny<IEnumerable<Guid>>(), It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>()), Times.Never);
+    }
+
+    [Test]
+    public async Task GetResource_ReturnsResourceWithActiveSlots()
+    {
+        var resource = new BookableResource(_userId, "Room A");
+        var booking = new API.Entities.Booking(
+            resource.Id, _userId, DateTimeOffset.UtcNow.AddHours(1), DateTimeOffset.UtcNow.AddHours(2));
+        _resources.Setup(x => x.GetByIdAsync(resource.Id)).ReturnsAsync(resource);
+        _bookings.Setup(x => x.GetActiveBookingsByResourceIdsAsync(
+                It.Is<IEnumerable<Guid>>(ids => ids.Single() == resource.Id),
+                It.IsAny<DateTimeOffset>(),
+                It.IsAny<DateTimeOffset>()))
+            .ReturnsAsync([booking]);
+
+        var result = await _sut.GetResource(resource.Id);
+
+        Assert.That(result.Id, Is.EqualTo(resource.Id));
+        Assert.That(result.Name, Is.EqualTo(resource.Name));
+        Assert.That(result.BookedSlots, Has.Count.EqualTo(1));
+        Assert.That(result.BookedSlots[0].BookingId, Is.EqualTo(booking.Id));
+    }
+
+    [Test]
+    public void GetResource_WhenResourceDoesNotExist_ThrowsNotFound()
+    {
+        _resources.Setup(x => x.GetByIdAsync(_userId)).ReturnsAsync((BookableResource?)null);
+
+        Assert.That(async () => await _sut.GetResource(_userId), Throws.TypeOf<NotFoundException>());
+        _bookings.Verify(x => x.GetActiveBookingsByResourceIdsAsync(
+            It.IsAny<IEnumerable<Guid>>(), It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>()), Times.Never);
+    }
+
+    [Test]
+    public async Task UpdateResource_WhenOwned_UpdatesTrimmedName()
+    {
+        var resource = new BookableResource(_userId, "Room A");
+        _resources.Setup(x => x.GetByIdAsync(resource.Id)).ReturnsAsync(resource);
+
+        await _sut.UpdateResource(resource.Id, "  Room B  ");
+
+        Assert.That(resource.Name, Is.EqualTo("Room B"));
+        _resources.Verify(x => x.UpdateAsync(resource), Times.Once);
+    }
+
+    [Test]
+    public void UpdateResource_WhenNameIsBlank_ThrowsBadRequestBeforeLookup()
+    {
+        Assert.That(async () => await _sut.UpdateResource(_userId, " "), Throws.TypeOf<BadRequestException>());
+        _resources.Verify(x => x.GetByIdAsync(It.IsAny<Guid>()), Times.Never);
+    }
+
+    [Test]
+    public void UpdateResource_WhenResourceDoesNotExist_ThrowsNotFound()
+    {
+        _resources.Setup(x => x.GetByIdAsync(_userId)).ReturnsAsync((BookableResource?)null);
+
+        Assert.That(async () => await _sut.UpdateResource(_userId, "Room B"), Throws.TypeOf<NotFoundException>());
+    }
+
+    [Test]
+    public void DeleteResource_WhenResourceDoesNotExist_ThrowsNotFound()
+    {
+        _resources.Setup(x => x.GetByIdAsync(_userId)).ReturnsAsync((BookableResource?)null);
+
+        Assert.That(async () => await _sut.DeleteResource(_userId), Throws.TypeOf<NotFoundException>());
+        _resources.Verify(x => x.DeleteAsync(It.IsAny<Guid>()), Times.Never);
+    }
+
+    [Test]
+    public void DeleteResource_WhenOwnedByAnotherUser_ThrowsForbidden()
+    {
+        var resource = new BookableResource(Guid.NewGuid(), "Room A");
+        _resources.Setup(x => x.GetByIdAsync(resource.Id)).ReturnsAsync(resource);
+
+        Assert.That(async () => await _sut.DeleteResource(resource.Id), Throws.TypeOf<ForbiddenException>());
+        _resources.Verify(x => x.DeleteAsync(It.IsAny<Guid>()), Times.Never);
+    }
+
+    [Test]
+    public async Task DeleteResource_WhenOwned_DeletesIt()
+    {
+        var resource = new BookableResource(_userId, "Room A");
+        _resources.Setup(x => x.GetByIdAsync(resource.Id)).ReturnsAsync(resource);
+
+        await _sut.DeleteResource(resource.Id);
+
+        _resources.Verify(x => x.DeleteAsync(resource.Id), Times.Once);
+    }
 }

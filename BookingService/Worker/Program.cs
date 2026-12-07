@@ -4,6 +4,7 @@ using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Serializers;
 using MongoDB.Driver;
+using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 using Serilog;
@@ -44,6 +45,11 @@ builder.Services.AddSingleton<IMongoDatabase>(_ => new MongoClient(connectionStr
 
 builder.Services.AddOpenTelemetry()
     .ConfigureResource(resource => resource.AddService("Worker"))
+    .WithMetrics(metrics => metrics
+        .AddAspNetCoreInstrumentation()
+        .AddMeter("MassTransit")
+        .AddMeter("System.Runtime")
+        .AddPrometheusExporter())
     .WithTracing(tracing =>
     {
         tracing.AddAspNetCoreInstrumentation();
@@ -89,6 +95,7 @@ builder.Services.AddHealthChecks();
 
 var app = builder.Build();
 
+app.MapPrometheusScrapingEndpoint();
 app.MapHealthChecks("/healthz", new HealthCheckOptions { Predicate = _ => false });
 app.MapHealthChecks("/readyz", new HealthCheckOptions { Predicate = _ => false });
 

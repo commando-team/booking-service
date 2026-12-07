@@ -23,14 +23,10 @@ import {
     type UserMeResponse,
 } from './types/api';
 import { normalizeBookingStatus, toLocalDateKey } from './utils/bookingLogic';
+import { DEFAULT_CONFIG } from './config';
 
 const TOKEN_KEY = 'slotflow_auth_token_v1';
 const CONFIG_KEY = 'slotflow_connection_config_v1';
-
-const DEFAULT_CONFIG: ConnectionConfig = {
-    apiBaseUrl: 'http://localhost:8080',
-    notificationBaseUrl: 'http://localhost:8081/notification',
-};
 
 function loadInitialConfig(): ConnectionConfig {
     try {

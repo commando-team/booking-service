@@ -118,6 +118,8 @@ builder.Services.AddOpenTelemetry()
     .WithMetrics(metrics => metrics
         .AddAspNetCoreInstrumentation()
         .AddMeter(BookingMetrics.MeterName)
+        .AddMeter("MassTransit")
+        .AddMeter("System.Runtime")
         .AddPrometheusExporter())
     .WithTracing(tracing =>
     {

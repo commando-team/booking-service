@@ -1,6 +1,7 @@
 import { AlertCircle, KeyRound, Server } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import type { ConnectionConfig } from '../types/api';
+import { DEFAULT_CONFIG } from '../config';
 
 interface AuthScreenProps {
   config: ConnectionConfig;
@@ -100,7 +101,7 @@ export function AuthScreen({
                     type="url"
                     value={config.apiBaseUrl}
                     onChange={(e) => onUpdateConfig({ ...config, apiBaseUrl: e.target.value })}
-                    placeholder="http://localhost:8080"
+                    placeholder={DEFAULT_CONFIG.apiBaseUrl}
                     className="mt-1 w-full px-3 py-1.5 text-sm font-mono bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
                   />
                 </div>
@@ -115,7 +116,7 @@ export function AuthScreen({
                     onChange={(e) =>
                       onUpdateConfig({ ...config, notificationBaseUrl: e.target.value })
                     }
-                    placeholder="http://localhost:8081/notification"
+                    placeholder={DEFAULT_CONFIG.notificationBaseUrl}
                     className="mt-1 w-full px-3 py-1.5 text-sm font-mono bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
                   />
                 </div>

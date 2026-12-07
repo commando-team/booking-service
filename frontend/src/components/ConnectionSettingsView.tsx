@@ -1,6 +1,7 @@
 import { RefreshCw, Server } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import type { ConnectionConfig, SignalRConnectionState } from '../types/api';
+import { DEFAULT_CONFIG } from '../config';
 
 interface ConnectionSettingsViewProps {
   config: ConnectionConfig;
@@ -31,8 +32,8 @@ export function ConnectionSettingsView({
     setStatusMessage(null);
     try {
       await onSaveConfig({
-        apiBaseUrl: apiBaseUrl.trim() || 'http://localhost:8080',
-        notificationBaseUrl: notificationBaseUrl.trim() || 'http://localhost:8081/notification',
+        apiBaseUrl: apiBaseUrl.trim() || DEFAULT_CONFIG.apiBaseUrl,
+        notificationBaseUrl: notificationBaseUrl.trim() || DEFAULT_CONFIG.notificationBaseUrl,
       });
       setStatusMessage('Настройки подключения сохранены. Соединение обновлено.');
     } catch (err) {
@@ -66,7 +67,7 @@ export function ConnectionSettingsView({
                 type="url"
                 value={apiBaseUrl}
                 onChange={(e) => setApiBaseUrl(e.target.value)}
-                placeholder="http://localhost:8080"
+                placeholder={DEFAULT_CONFIG.apiBaseUrl}
                 className="mt-1.5 w-full px-3.5 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
               />
             </div>
@@ -80,7 +81,7 @@ export function ConnectionSettingsView({
                 type="url"
                 value={notificationBaseUrl}
                 onChange={(e) => setNotificationBaseUrl(e.target.value)}
-                placeholder="http://localhost:8081/notification"
+                placeholder={DEFAULT_CONFIG.notificationBaseUrl}
                 className="mt-1.5 w-full px-3.5 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
               />
             </div>

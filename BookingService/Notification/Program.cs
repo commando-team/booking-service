@@ -95,6 +95,8 @@ builder.Services.AddOpenTelemetry()
     .WithMetrics(metrics => metrics
         .AddAspNetCoreInstrumentation()
         .AddMeter("Microsoft.AspNetCore.Http.Connections")
+        .AddMeter("MassTransit")
+        .AddMeter("System.Runtime")
         .AddPrometheusExporter())
     .WithTracing(tracing =>
     {

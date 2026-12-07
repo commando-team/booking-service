@@ -13,6 +13,7 @@ using Serilog.Events;
 using Serilog.Formatting.Json;
 using Shared.Correlation;
 using Worker.Services;
+using Worker.Telemetry;
 using Worker.Workers;
 
 BsonSerializer.RegisterSerializer(new GuidSerializer(GuidRepresentation.Standard));
@@ -47,6 +48,7 @@ builder.Services.AddOpenTelemetry()
     .ConfigureResource(resource => resource.AddService("Worker"))
     .WithMetrics(metrics => metrics
         .AddAspNetCoreInstrumentation()
+        .AddMeter(WorkerMetrics.MeterName)
         .AddMeter("MassTransit")
         .AddMeter("System.Runtime")
         .AddPrometheusExporter())

@@ -20,6 +20,15 @@ data:
         static_configs:
           - targets: [ "notification:80" ]
 
+      # worker runs 2 replicas: resolve every pod via the headless service
+      # instead of hitting a random one through the ClusterIP service
+      - job_name: "booking-worker"
+        metrics_path: "/metrics"
+        dns_sd_configs:
+          - names: [ "worker-headless.booking-service.svc.cluster.local" ]
+            type: A
+            port: 8082
+
       - job_name: "rabbitmq"
         metrics_path: "/metrics/detailed"
         params:

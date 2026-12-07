@@ -5,6 +5,7 @@ using Shared.Enums;
 using Shared.Events;
 using Worker.Entities;
 using Worker.Services;
+using Worker.Telemetry;
 
 namespace Worker.Workers;
 
@@ -48,8 +49,13 @@ public class ExpiredBookingsWorker : BackgroundService
 
         while (!stoppingToken.IsCancellationRequested && await timer.WaitForNextTickAsync(stoppingToken))
         {
+            var stopwatch = Stopwatch.StartNew();
+            var outcomeRecorded = false;
+
             try
             {
+                await RefreshPendingBookingsAsync(stoppingToken);
+
                 var acquired = await _leaseLock.TryAcquireAsync(
                     LockKey,
                     TimeSpan.FromSeconds(leaseDurationSeconds),
@@ -57,6 +63,8 @@ public class ExpiredBookingsWorker : BackgroundService
 
                 if (!acquired)
                 {
+                    WorkerMetrics.ScanSkipped();
+                    outcomeRecorded = true;
                     continue;
                 }
 
@@ -66,6 +74,8 @@ public class ExpiredBookingsWorker : BackgroundService
                     var publishEndpoint = scope.ServiceProvider.GetRequiredService<IPublishEndpoint>();
 
                     await ProcessExpiredBookingsAsync(cancelThresholdMinutes, publishEndpoint, stoppingToken);
+                    WorkerMetrics.ScanCompleted(stopwatch.Elapsed);
+                    outcomeRecorded = true;
                 }
                 finally
                 {
@@ -74,8 +84,27 @@ public class ExpiredBookingsWorker : BackgroundService
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
+                if (!outcomeRecorded)
+                    WorkerMetrics.ScanFailed(stopwatch.Elapsed);
+
                 _logger.LogError(ex, "Error occurred during expired bookings scan.");
             }
+        }
+    }
+
+    private async Task RefreshPendingBookingsAsync(CancellationToken ct)
+    {
+        try
+        {
+            var pending = await _bookingsCollection.CountDocumentsAsync(
+                Builders<Booking>.Filter.Eq(b => b.Status, BookingStatus.Pending),
+                cancellationToken: ct);
+
+            WorkerMetrics.SetPendingBookings(pending);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            _logger.LogWarning(ex, "Error counting waiting bookings for metrics");
         }
     }
 
@@ -118,6 +147,7 @@ public class ExpiredBookingsWorker : BackgroundService
 
             if (updateResult.ModifiedCount > 0)
             {
+                WorkerMetrics.BookingAutoCancelled();
                 var now = DateTimeOffset.UtcNow;
 
                 await publishEndpoint.Publish(new BookingStatusChangedEvent(

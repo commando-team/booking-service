@@ -51,11 +51,35 @@ npm run dev -- --port 5174
 - **Frontend (SlotFlow):** http://localhost:5173
 - **API (Swagger UI):** http://localhost:8080/swagger
 - **Notification (SignalR Hub):** http://localhost:8081/notification
-- **Notification (AsyncAPI UI):** http://localhost:8081/asyncapi/ui/index.html
-- **Notification (AsyncAPI JSON):** http://localhost:8081/asyncapi/asyncapi.json
 - **Grafana:** http://localhost:3000
 - **RabbitMQ Management UI:** http://localhost:15672 (по умолчанию `guest` / `guest`)
 - **Prometheus:** http://localhost:9090
 - **Grafana Alloy UI:** http://localhost:12345
 - **Loki API:** http://localhost:3100
 - **Tempo API:** http://localhost:3200
+
+## CI/CD
+
+| Workflow | Когда запускается | Что делает |
+|---|---|---|
+| `QA`  | каждый push и pull request | restore, `dotnet format --verify-no-changes`, build, тесты с покрытием; фронт: `npm ci`, проверка типов, сборка |
+| `CD`  | push в `main`, ручной запуск | QA → сборка 4 Docker-образов → push в GHCR → деплой в k3s на VM |
+
+
+## Деплой в Яндекс Облако
+
+На одной VM в Яндекс Облаке работает k3s
+
+| Путь | Сервис | Доступ |
+|---|---|---|
+| `/` | Frontend | открыт |
+| `/api`, `/swagger` | API | JWT для API |
+| `/notification` | SignalR-хаб | JWT |
+| `/grafana` | Grafana | логин `admin`, пароль из `GRAFANA_ADMIN_PASSWORD` |
+| `/rabbitmq` | RabbitMQ Management | логин `booking`, пароль из `RABBITMQ_PASSWORD` |
+| `/prometheus` | Prometheus | basic auth: `admin`, пароль из `PROMETHEUS_BASIC_AUTH_PASSWORD` |
+
+
+Текущий стенд: http://84.201.180.88
+
+ss-nginx в 2026 году выведен сообществом Kubernetes из поддержки, но продолжает работать; та же версия контроллера используется в minikube.

@@ -1,0 +1,16 @@
+# UI Prometheus открывается через /prometheus/, а маршруты внутри остаются на корне
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prometheus
+  namespace: booking-service
+spec:
+  template:
+    spec:
+      containers:
+        - name: prometheus
+          args:
+            - --config.file=/etc/prometheus/prometheus.yaml
+            - --web.enable-remote-write-receiver
+            - --web.external-url=/prometheus/
+            - --web.route-prefix=/

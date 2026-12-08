@@ -1,0 +1,38 @@
+# Overlay для k3s на VM в Яндекс Облаке. Применяется CD-пайплайном:
+#   kubectl apply -k k8s/overlays/yandex
+#
+# Секреты в репозитории не хранятся, CD создаёт их из GitHub Secrets до apply:
+#   booking-secrets        Jwt__Key, RabbitMQ__Username/Password, ConnectionStrings__Mongo
+#   grafana-secrets        admin-password
+#   prometheus-basic-auth  auth (строка htpasswd для basic auth на /prometheus)
+#   ghcr-pull              docker-registry секрет для ghcr.io (если пакеты приватные)
+# ConfigMap grafana-dashboard тоже создаётся CD из deployment/grafana/dashboards.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../base
+  - ../../observability
+  - serviceaccount.yaml
+  - ingress.yaml
+  - ingress-prometheus.yaml
+
+patches:
+  - path: grafana-patch.yaml
+  - path: prometheus-patch.yaml
+  - path: rabbitmq-patch.yaml
+
+# CD подменяет newTag на sha коммита
+images:
+  - name: booking-service-api
+    newName: ghcr.io/commando-team/booking-service-api
+    newTag: latest
+  - name: booking-service-worker
+    newName: ghcr.io/commando-team/booking-service-worker
+    newTag: latest
+  - name: booking-service-notification
+    newName: ghcr.io/commando-team/booking-service-notification
+    newTag: latest
+  - name: booking-service-frontend
+    newName: ghcr.io/commando-team/booking-service-frontend
+    newTag: latest

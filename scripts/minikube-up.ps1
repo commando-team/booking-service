@@ -28,12 +28,17 @@ Get-Content ".env" | ForEach-Object {
 $images = @(
     @{ Name = "booking-service-api:latest"; Dockerfile = "BookingService/API/Dockerfile" },
     @{ Name = "booking-service-worker:latest"; Dockerfile = "BookingService/Worker/Dockerfile" },
-    @{ Name = "booking-service-notification:latest"; Dockerfile = "BookingService/Notification/Dockerfile" }
+    @{ Name = "booking-service-notification:latest"; Dockerfile = "BookingService/Notification/Dockerfile" },
+    # фронт ходит в API и хаб через тот же ingress, с которого открыт
+    @{ Name = "booking-service-frontend:latest"; Dockerfile = "frontend/Dockerfile"; Context = "./frontend";
+       BuildArgs = @("--build-arg", "VITE_API_URL=/", "--build-arg", "VITE_NOTIFICATION_URL=/notification") }
 )
 
 foreach ($img in $images) {
     Write-Host "Building $($img.Name)..."
-    docker build -t $img.Name -f $img.Dockerfile ./BookingService
+    $context = if ($img.Context) { $img.Context } else { "./BookingService" }
+    $buildArgs = if ($img.BuildArgs) { $img.BuildArgs } else { @() }
+    docker build -t $img.Name -f $img.Dockerfile @buildArgs $context
     if ($LASTEXITCODE -ne 0) { throw "docker build failed for $($img.Name)" }
 
     Write-Host "Loading $($img.Name) into Minikube..."
@@ -62,7 +67,7 @@ Write-Host "Deploying manifests..."
 kubectl apply -k k8s/overlays/minikube
 if ($LASTEXITCODE -ne 0) { throw "kubectl apply failed" }
 
-foreach ($dep in @("mongo", "rabbit", "api", "worker", "notification")) {
+foreach ($dep in @("mongo", "rabbit", "api", "worker", "notification", "frontend")) {
     kubectl rollout status "deployment/$dep" -n booking-service --timeout=180s
     if ($LASTEXITCODE -ne 0) { throw "Rollout failed for $dep" }
 }

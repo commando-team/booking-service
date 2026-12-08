@@ -9,3 +9,4 @@ resources:
   - api.yaml
   - worker.yaml
   - notification.yaml
+  - frontend.yaml

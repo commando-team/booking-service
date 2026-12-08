@@ -169,6 +169,21 @@
     networks:
       - internal
 
+  frontend:
+    container_name: booking-service-frontend
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: ${FRONTEND_API_URL:-http://localhost:8080}
+        VITE_NOTIFICATION_URL: ${FRONTEND_NOTIFICATION_URL:-http://localhost:8081/notification}
+    ports:
+      - "5173:80"
+    depends_on:
+      - api
+      - notification
+    networks:
+      - internal
+
 networks:
   internal:
 

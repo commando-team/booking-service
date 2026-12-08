@@ -76,10 +76,8 @@ npm run dev -- --port 5174
 | `/api`, `/swagger` | API | JWT для API |
 | `/notification` | SignalR-хаб | JWT |
 | `/grafana` | Grafana | логин `admin`, пароль из `GRAFANA_ADMIN_PASSWORD` |
-| `/rabbitmq` | RabbitMQ Management | логин `booking`, пароль из `RABBITMQ_PASSWORD` |
+| `/rabbitmq/` | RabbitMQ Management | логин `booking`, пароль из `RABBITMQ_PASSWORD` |
 | `/prometheus` | Prometheus | basic auth: `admin`, пароль из `PROMETHEUS_BASIC_AUTH_PASSWORD` |
 
 
 Текущий стенд: http://84.201.180.88
-
-ss-nginx в 2026 году выведен сообществом Kubernetes из поддержки, но продолжает работать; та же версия контроллера используется в minikube.

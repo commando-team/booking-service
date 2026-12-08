@@ -3,7 +3,8 @@ name: CD
 # build -> test -> lint (QA) -> docker-build -> push (GHCR) -> deploy (k3s на VM в Яндекс Облаке)
 on:
   push:
-    branches: [main]
+    # TODO: убрать worker-metrics-vps после первого успешного деплоя, перед PR в main
+    branches: [main, worker-metrics-vps]
   workflow_dispatch:
 
 concurrency:
@@ -73,11 +74,13 @@ jobs:
 
   deploy:
     needs: images
-    # Деплой выключен, пока VM не готова. Включение: Settings -> Secrets and variables ->
-    # Actions -> Variables -> DEPLOY_ENABLED = true
     if: vars.DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
     environment: production
+    permissions:
+      contents: read
+      # GITHUB_TOKEN нужен k3s, чтобы скачать приватные образы во время rollout
+      packages: read
 
     steps:
       - name: Checkout
@@ -95,6 +98,7 @@ jobs:
           GRAFANA_ADMIN_PASSWORD: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
           PROMETHEUS_BASIC_AUTH_PASSWORD: ${{ secrets.PROMETHEUS_BASIC_AUTH_PASSWORD }}
           GHCR_PULL_TOKEN: ${{ secrets.GHCR_PULL_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           for name in JWT_KEY RABBITMQ_PASSWORD GRAFANA_ADMIN_PASSWORD PROMETHEUS_BASIC_AUTH_PASSWORD; do
@@ -115,14 +119,14 @@ jobs:
             echo "---"
             kubectl create secret generic prometheus-basic-auth "${ns[@]}" \
               --from-literal=auth="admin:$(openssl passwd -apr1 "$PROMETHEUS_BASIC_AUTH_PASSWORD")"
-            # Нужен, только если пакеты в GHCR приватные: PAT с правом read:packages
-            if [ -n "$GHCR_PULL_TOKEN" ]; then
-              echo "---"
-              kubectl create secret docker-registry ghcr-pull "${ns[@]}" \
-                --docker-server=ghcr.io \
-                --docker-username="${{ github.repository_owner }}" \
-                --docker-password="$GHCR_PULL_TOKEN"
-            fi
+            # Доступ k3s к приватным пакетам GHCR. Без GHCR_PULL_TOKEN (PAT с read:packages)
+            # берём GITHUB_TOKEN этого запуска: он живёт до конца job, но образы с тегом
+            # коммита скачиваются во время rollout и дальше лежат на ноде (IfNotPresent).
+            echo "---"
+            kubectl create secret docker-registry ghcr-pull "${ns[@]}" \
+              --docker-server=ghcr.io \
+              --docker-username="${{ github.actor }}" \
+              --docker-password="${GHCR_PULL_TOKEN:-$GITHUB_TOKEN}"
           } > bundle/secrets.yaml
 
       - name: Pack manifests

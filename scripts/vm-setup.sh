@@ -44,8 +44,10 @@ install -m 600 -o "$DEPLOY_USER" -g "$DEPLOY_USER" /etc/rancher/k3s/k3s.yaml "$u
 echo "==> Installing ingress-nginx ($INGRESS_NGINX_VERSION)"
 k3s kubectl apply -f "https://raw.githubusercontent.com/kubernetes/ingress-nginx/${INGRESS_NGINX_VERSION}/deploy/static/provider/cloud/deploy.yaml"
 k3s kubectl -n ingress-nginx rollout status deployment/ingress-nginx-controller --timeout=300s
-# admission-webhook при первом apply иногда ещё не готов: ждём его
-k3s kubectl -n ingress-nginx wait --for=condition=complete job --all --timeout=180s || true
+# Job'ы admission-webhook после завершения удаляются сами, поэтому ждём только оставшиеся
+if [ -n "$(k3s kubectl -n ingress-nginx get jobs -o name 2>/dev/null)" ]; then
+  k3s kubectl -n ingress-nginx wait --for=condition=complete job --all --timeout=180s || true
+fi
 
 echo
 echo "Done. Check from your machine: curl -i http://<VM IP>/  (до первого деплоя ingress отвечает 404)"

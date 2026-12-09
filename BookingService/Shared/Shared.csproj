@@ -7,9 +7,10 @@
     </PropertyGroup>
 
     <ItemGroup>
-      <FrameworkReference Include="Microsoft.AspNetCore.App" />
-      <PackageReference Include="MassTransit" Version="8.5.12" />
-      <PackageReference Include="Serilog" Version="4.4.0" />
+        <FrameworkReference Include="Microsoft.AspNetCore.App" />
+        <PackageReference Include="MassTransit" Version="8.5.12" />
+        <PackageReference Include="MongoDB.Driver" Version="3.13.0" />
+        <PackageReference Include="Serilog" Version="4.4.0" />
     </ItemGroup>
 
 </Project>

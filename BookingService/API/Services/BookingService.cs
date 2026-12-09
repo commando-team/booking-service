@@ -6,6 +6,7 @@ using API.Telemetry;
 using MassTransit;
 using Shared.Enums;
 using Shared.Events;
+using Shared.Locking;
 
 namespace API.Services;
 
@@ -14,9 +15,13 @@ public class BookingService(
     IResourceRepository resourceRepository,
     ICurrentUserService currentUserService,
     IPublishEndpoint publishEndpoint,
+    ILeaseLockService leaseLock,
     ILogger<BookingService> logger
 ) : IBookingService
 {
+    private static readonly TimeSpan LockDuration = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan LockTimeout = TimeSpan.FromSeconds(3);
+
     public async Task<Booking> GetBooking(Guid bookingId)
     {
         var booking = await bookingRepository.GetByIdAsync(bookingId);
@@ -46,17 +51,33 @@ public class BookingService(
         if (resource is null)
             throw new NotFoundException($"Resource with ID {resourceId} was not found.");
 
-        var overlappingBooking = await bookingRepository.GetByTimeSpanAsync(resourceId, from, to);
-        if (overlappingBooking is not null)
+        var lockKey = $"booking:resource:{resourceId}";
+        var acquired = await leaseLock.TryAcquireWithWaitAsync(lockKey, LockDuration, LockTimeout);
+        if (!acquired)
         {
             BookingMetrics.BookingConflict();
-            logger.LogWarning("Booking conflict for resource {ResourceId} from {From:O} to {To:O} by user {UserId}", resourceId, from, to, currentUserService.UserId);
-            throw new ConflictException("The selected time slot is already booked.");
+            throw new ConflictException("The resource is currently being booked by another request. Please try again.");
         }
 
-        var booking = new Booking(resourceId, currentUserService.UserId, from, to);
-        await bookingRepository.AddAsync(booking);
-        BookingMetrics.BookingCreated();
+        Booking booking;
+        try
+        {
+            var overlappingBooking = await bookingRepository.GetByTimeSpanAsync(resourceId, from, to);
+            if (overlappingBooking is not null)
+            {
+                BookingMetrics.BookingConflict();
+                logger.LogWarning("Booking conflict for resource {ResourceId} from {From:O} to {To:O} by user {UserId}", resourceId, from, to, currentUserService.UserId);
+                throw new ConflictException("The selected time slot is already booked.");
+            }
+
+            booking = new Booking(resourceId, currentUserService.UserId, from, to);
+            await bookingRepository.AddAsync(booking);
+            BookingMetrics.BookingCreated();
+        }
+        finally
+        {
+            await leaseLock.ReleaseAsync(lockKey);
+        }
 
         await publishEndpoint.Publish(new BookingCreatedEvent(
             booking.Id,
@@ -111,7 +132,9 @@ public class BookingService(
             throw new NotFoundException($"Booking with ID {bookingId} was not found.");
 
         if (booking.UserId != currentUserService.UserId)
+        {
             throw new ForbiddenException("You are not authorized to cancel this booking.");
+        }
 
         if (booking.Status is BookingStatus.Cancelled or BookingStatus.AutoCancelled)
             return;

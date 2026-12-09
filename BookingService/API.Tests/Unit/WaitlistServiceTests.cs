@@ -9,6 +9,7 @@ using Moq;
 using NUnit.Framework;
 using Shared.Enums;
 using Shared.Events;
+using Shared.Locking;
 
 namespace API.Tests.Unit;
 
@@ -22,6 +23,7 @@ public sealed class WaitlistServiceTests
     private Mock<IResourceRepository> _resources = null!;
     private Mock<ICurrentUserService> _currentUser = null!;
     private Mock<IPublishEndpoint> _publisher = null!;
+    private Mock<ILeaseLockService> _leaseLock = null!;
     private WaitlistService _sut = null!;
 
     [SetUp]
@@ -32,7 +34,16 @@ public sealed class WaitlistServiceTests
         _resources = new Mock<IResourceRepository>();
         _currentUser = new Mock<ICurrentUserService>();
         _publisher = new Mock<IPublishEndpoint>();
+        _leaseLock = new Mock<ILeaseLockService>();
         _currentUser.SetupGet(x => x.UserId).Returns(_userId);
+        _leaseLock.Setup(x => x.TryAcquireWithWaitAsync(
+                It.IsAny<string>(),
+                It.IsAny<TimeSpan>(),
+                It.IsAny<TimeSpan>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+        _leaseLock.Setup(x => x.ReleaseAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
         _publisher.Setup(x => x.Publish(It.IsAny<object>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
         _sut = new WaitlistService(
@@ -41,6 +52,7 @@ public sealed class WaitlistServiceTests
             _resources.Object,
             _currentUser.Object,
             _publisher.Object,
+            _leaseLock.Object,
             NullLogger<WaitlistService>.Instance);
     }
 
@@ -265,6 +277,25 @@ public sealed class WaitlistServiceTests
     }
 
     [Test]
+    public async Task ProcessCancelledBooking_WhenLockCannotBeAcquired_SkipsCandidate()
+    {
+        var booking = Booking(BookingStatus.Cancelled);
+        var candidate = Entry();
+        ConfigureCancelledBooking(booking, [candidate]);
+        _leaseLock.Setup(x => x.TryAcquireWithWaitAsync(
+                It.IsAny<string>(),
+                It.IsAny<TimeSpan>(),
+                It.IsAny<TimeSpan>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+
+        await _sut.ProcessCancelledBookingAsync(booking.Id);
+
+        _bookings.Verify(x => x.AddAsync(It.IsAny<Booking>()), Times.Never);
+        _leaseLock.Verify(x => x.ReleaseAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Test]
     public async Task ProcessCancelledBooking_WhenCandidateSlotWasTaken_SkipsCandidate()
     {
         var booking = Booking(BookingStatus.Cancelled);
@@ -277,6 +308,7 @@ public sealed class WaitlistServiceTests
 
         _waitlist.Verify(x => x.TryMarkAsFulfilledAsync(It.IsAny<Guid>(), It.IsAny<Guid>()), Times.Never);
         _bookings.Verify(x => x.AddAsync(It.IsAny<Booking>()), Times.Never);
+        _leaseLock.Verify(x => x.ReleaseAsync($"booking:resource:{candidate.ResourceId}", It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Test]
@@ -298,6 +330,7 @@ public sealed class WaitlistServiceTests
             created.From == candidate.From &&
             created.To == candidate.To &&
             created.Status == BookingStatus.Pending)), Times.Once);
+        _leaseLock.Verify(x => x.ReleaseAsync($"booking:resource:{candidate.ResourceId}", It.IsAny<CancellationToken>()), Times.Once);
         _publisher.Verify(x => x.Publish(It.IsAny<BookingCreatedEvent>(), It.IsAny<CancellationToken>()), Times.Once);
         _publisher.Verify(x => x.Publish(It.IsAny<WaitlistBookingCreatedEvent>(), It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -315,6 +348,7 @@ public sealed class WaitlistServiceTests
         await _sut.ProcessCancelledBookingAsync(booking.Id);
 
         _bookings.Verify(x => x.AddAsync(It.IsAny<Booking>()), Times.Never);
+        _leaseLock.Verify(x => x.ReleaseAsync($"booking:resource:{candidate.ResourceId}", It.IsAny<CancellationToken>()), Times.Once);
         _publisher.Verify(x => x.Publish(It.IsAny<object>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 

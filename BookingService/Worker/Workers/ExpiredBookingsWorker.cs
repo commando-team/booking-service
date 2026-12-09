@@ -3,8 +3,8 @@ using MassTransit;
 using MongoDB.Driver;
 using Shared.Enums;
 using Shared.Events;
+using Shared.Locking;
 using Worker.Entities;
-using Worker.Services;
 using Worker.Telemetry;
 
 namespace Worker.Workers;
@@ -42,7 +42,7 @@ public class ExpiredBookingsWorker : BackgroundService
         var cancelThresholdMinutes = _configuration.GetValue("Worker:ExpirationMinutes", 15);
 
         _logger.LogInformation(
-            "ExpiredBookingsWorker started. Interval: {Interval}s, Cancel threshold: {Threshold}m before booking start.",
+            "ExpiredBookingsWorker started. Interval: {Interval}s, Expiration window: {Threshold}m after booking start.",
             intervalSeconds, cancelThresholdMinutes);
 
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(intervalSeconds));
@@ -113,7 +113,7 @@ public class ExpiredBookingsWorker : BackgroundService
         IPublishEndpoint publishEndpoint,
         CancellationToken ct)
     {
-        var threshold = DateTimeOffset.UtcNow.AddMinutes(cancelThresholdMinutes);
+        var threshold = DateTimeOffset.UtcNow.AddMinutes(-cancelThresholdMinutes);
 
         var filter = Builders<Booking>.Filter.And(
             Builders<Booking>.Filter.Eq(b => b.Status, BookingStatus.Pending),
@@ -128,7 +128,7 @@ public class ExpiredBookingsWorker : BackgroundService
         }
 
         _logger.LogInformation(
-            "Found {Count} unconfirmed booking(s) starting soon (within {Minutes} mins) or already started.",
+            "Found {Count} unconfirmed booking(s) expired (more than {Minutes}m after start).",
             expiredBookings.Count, cancelThresholdMinutes);
 
         foreach (var booking in expiredBookings)
@@ -166,7 +166,7 @@ public class ExpiredBookingsWorker : BackgroundService
                     now), ct);
 
                 _logger.LogInformation(
-                    "Booking {BookingId} auto-cancelled because it wasn't confirmed {Minutes} minutes before start. Slot freed.",
+                    "Booking {BookingId} auto-cancelled because it wasn't confirmed within {Minutes} minutes after start. Slot freed.",
                     booking.Id, cancelThresholdMinutes);
             }
         }

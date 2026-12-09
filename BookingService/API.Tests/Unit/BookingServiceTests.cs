@@ -9,6 +9,7 @@ using Moq;
 using NUnit.Framework;
 using Shared.Enums;
 using Shared.Events;
+using Shared.Locking;
 
 namespace API.Tests.Unit;
 
@@ -19,6 +20,7 @@ public class BookingServiceTests
     private Mock<IResourceRepository> _resources = null!;
     private Mock<ICurrentUserService> _currentUser = null!;
     private Mock<IPublishEndpoint> _publisher = null!;
+    private Mock<ILeaseLockService> _leaseLock = null!;
     private BookingService _sut = null!;
     private readonly Guid _userId = Guid.NewGuid();
     private readonly Guid _resourceId = Guid.NewGuid();
@@ -30,7 +32,19 @@ public class BookingServiceTests
         _resources = new Mock<IResourceRepository>();
         _currentUser = new Mock<ICurrentUserService>();
         _publisher = new Mock<IPublishEndpoint>();
+        _leaseLock = new Mock<ILeaseLockService>();
         _currentUser.SetupGet(x => x.UserId).Returns(_userId);
+
+        _leaseLock
+            .Setup(x => x.TryAcquireWithWaitAsync(
+                It.IsAny<string>(),
+                It.IsAny<TimeSpan>(),
+                It.IsAny<TimeSpan>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+        _leaseLock
+            .Setup(x => x.ReleaseAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
 
         _publisher
             .Setup(x => x.Publish(It.IsAny<object>(), It.IsAny<CancellationToken>()))
@@ -41,6 +55,7 @@ public class BookingServiceTests
             _resources.Object,
             _currentUser.Object,
             _publisher.Object,
+            _leaseLock.Object,
             NullLogger<BookingService>.Instance);
     }
 
@@ -80,6 +95,29 @@ public class BookingServiceTests
     }
 
     [Test]
+    public void CreateBooking_WhenLockCannotBeAcquired_ThrowsConflict()
+    {
+        _resources.Setup(x => x.GetByIdAsync(_resourceId))
+            .ReturnsAsync(new BookableResource(_userId, "Room A"));
+        _leaseLock
+            .Setup(x => x.TryAcquireWithWaitAsync(
+                It.IsAny<string>(),
+                It.IsAny<TimeSpan>(),
+                It.IsAny<TimeSpan>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+
+        var from = DateTimeOffset.UtcNow.AddHours(2);
+
+        Assert.That(
+            async () => await _sut.CreateBooking(_resourceId, from, from.AddHours(1)),
+            Throws.TypeOf<ConflictException>());
+
+        _bookings.Verify(x => x.AddAsync(It.IsAny<Booking>()), Times.Never);
+        _leaseLock.Verify(x => x.ReleaseAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Test]
     public void CreateBooking_WhenSlotOverlapsActiveBooking_ThrowsConflict()
     {
         _resources.Setup(x => x.GetByIdAsync(_resourceId))
@@ -101,6 +139,7 @@ public class BookingServiceTests
             Throws.TypeOf<ConflictException>());
 
         _bookings.Verify(x => x.AddAsync(It.IsAny<Booking>()), Times.Never);
+        _leaseLock.Verify(x => x.ReleaseAsync($"booking:resource:{_resourceId}", It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Test]
@@ -123,6 +162,7 @@ public class BookingServiceTests
         Assert.That(created.ResourceId, Is.EqualTo(_resourceId));
         Assert.That(created.UserId, Is.EqualTo(_userId));
         Assert.That(created.Status, Is.EqualTo(BookingStatus.Pending));
+        _leaseLock.Verify(x => x.ReleaseAsync($"booking:resource:{_resourceId}", It.IsAny<CancellationToken>()), Times.Once);
         _publisher.Verify(x => x.Publish(It.Is<BookingCreatedEvent>(e =>
             e.BookingId == bookingId && e.ResourceId == _resourceId && e.UserId == _userId),
             It.IsAny<CancellationToken>()), Times.Once);

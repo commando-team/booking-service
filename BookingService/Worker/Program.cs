@@ -12,7 +12,7 @@ using Serilog.Enrichers.Span;
 using Serilog.Events;
 using Serilog.Formatting.Json;
 using Shared.Correlation;
-using Worker.Services;
+using Shared.Locking;
 using Worker.Telemetry;
 using Worker.Workers;
 

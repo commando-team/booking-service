@@ -6,6 +6,7 @@ using API.Telemetry;
 using MassTransit;
 using Shared.Enums;
 using Shared.Events;
+using Shared.Locking;
 
 namespace API.Services;
 
@@ -15,9 +16,13 @@ public class WaitlistService(
     IResourceRepository resourceRepository,
     ICurrentUserService currentUserService,
     IPublishEndpoint publishEndpoint,
+    ILeaseLockService leaseLock,
     ILogger<WaitlistService> logger
 ) : IWaitlistService
 {
+    private static readonly TimeSpan LockDuration = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan LockTimeout = TimeSpan.FromSeconds(3);
+
     public async Task<Guid> JoinWaitlist(Guid resourceId, DateTimeOffset from, DateTimeOffset to)
     {
         if (from >= to)
@@ -112,43 +117,57 @@ public class WaitlistService(
                 continue;
             }
 
-            var overlappingBooking = await bookingRepository.GetByTimeSpanAsync(
-                candidate.ResourceId,
-                candidate.From,
-                candidate.To);
-
-            if (overlappingBooking is not null)
+            var lockKey = $"booking:resource:{candidate.ResourceId}";
+            var acquired = await leaseLock.TryAcquireWithWaitAsync(lockKey, LockDuration, LockTimeout, ct);
+            if (!acquired)
                 continue;
 
-            var newBooking = new Booking(candidate.ResourceId, candidate.UserId, candidate.From, candidate.To);
+            Booking? createdBooking = null;
+            try
+            {
+                var overlappingBooking = await bookingRepository.GetByTimeSpanAsync(
+                    candidate.ResourceId,
+                    candidate.From,
+                    candidate.To);
 
-            var claimed = await waitlistRepository.TryMarkAsFulfilledAsync(candidate.Id, newBooking.Id);
-            if (!claimed)
-                continue;
+                if (overlappingBooking is not null)
+                    continue;
 
-            await bookingRepository.AddAsync(newBooking);
-            BookingMetrics.BookingCreated();
+                var newBooking = new Booking(candidate.ResourceId, candidate.UserId, candidate.From, candidate.To);
+
+                var claimed = await waitlistRepository.TryMarkAsFulfilledAsync(candidate.Id, newBooking.Id);
+                if (!claimed)
+                    continue;
+
+                await bookingRepository.AddAsync(newBooking);
+                BookingMetrics.BookingCreated();
+                createdBooking = newBooking;
+            }
+            finally
+            {
+                await leaseLock.ReleaseAsync(lockKey, CancellationToken.None);
+            }
 
             await publishEndpoint.Publish(new BookingCreatedEvent(
-                newBooking.Id,
-                newBooking.ResourceId,
-                newBooking.UserId,
-                newBooking.From,
-                newBooking.To,
+                createdBooking.Id,
+                createdBooking.ResourceId,
+                createdBooking.UserId,
+                createdBooking.From,
+                createdBooking.To,
                 now), ct);
 
             await publishEndpoint.Publish(new WaitlistBookingCreatedEvent(
                 candidate.Id,
-                newBooking.Id,
-                newBooking.ResourceId,
-                newBooking.UserId,
-                newBooking.From,
-                newBooking.To,
+                createdBooking.Id,
+                createdBooking.ResourceId,
+                createdBooking.UserId,
+                createdBooking.From,
+                createdBooking.To,
                 now), ct);
 
             logger.LogInformation(
                 "Waitlist entry {WaitlistEntryId} fulfilled with new Pending booking {BookingId} for user {UserId}",
-                candidate.Id, newBooking.Id, candidate.UserId);
+                candidate.Id, createdBooking.Id, candidate.UserId);
         }
     }
 }

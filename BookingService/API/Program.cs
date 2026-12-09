@@ -23,6 +23,7 @@ using Serilog.Enrichers.Span;
 using Serilog.Events;
 using Serilog.Formatting.Json;
 using Shared.Correlation;
+using Shared.Locking;
 using Shared.Middleware;
 
 try
@@ -146,6 +147,7 @@ builder.Services.AddScoped(typeof(CorrelationIdPublishFilter<>));
 builder.Services.AddScoped(typeof(CorrelationIdSendFilter<>));
 builder.Services.AddScoped(typeof(CorrelationIdConsumeFilter<>));
 
+builder.Services.AddSingleton<ILeaseLockService, MongoLeaseLockService>();
 builder.Services.AddScoped<IWaitlistRepository, WaitlistRepository>();
 builder.Services.AddScoped<IWaitlistService, WaitlistService>();
 builder.Services.AddScoped<IJwtService, JwtService>();

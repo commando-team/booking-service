@@ -62,6 +62,17 @@ public class WaitlistRepository(IMongoDatabase db) : IWaitlistRepository
         await _collection.UpdateOneAsync(w => w.Id == id, update);
     }
 
+    public async Task CancelAllWaitingByResourceIdAsync(Guid resourceId)
+    {
+        var filter = Builders<WaitlistEntry>.Filter.And(
+            Builders<WaitlistEntry>.Filter.Eq(w => w.ResourceId, resourceId),
+            Builders<WaitlistEntry>.Filter.Eq(w => w.Status, WaitlistStatus.Waiting)
+        );
+
+        var update = Builders<WaitlistEntry>.Update.Set(w => w.Status, WaitlistStatus.Cancelled);
+        await _collection.UpdateManyAsync(filter, update);
+    }
+
     public async Task<bool> TryMarkAsFulfilledAsync(Guid id, Guid bookingId)
     {
         var filter = Builders<WaitlistEntry>.Filter.And(

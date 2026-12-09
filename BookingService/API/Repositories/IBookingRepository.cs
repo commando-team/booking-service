@@ -19,6 +19,10 @@ public interface IBookingRepository
         DateTimeOffset to
     );
 
+    Task<IReadOnlyList<Booking>> GetActiveByResourceIdAsync(Guid resourceId, DateTimeOffset activeAfter);
+
+    Task CancelActiveByResourceIdAsync(Guid resourceId, DateTimeOffset activeAfter);
+
     Task UpdateStatusAsync(Guid bookingId, BookingStatus status);
 
     Task DeleteAsync(Guid bookingId);

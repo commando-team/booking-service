@@ -3,9 +3,12 @@ using API.Exceptions;
 using API.Interfaces;
 using API.Repositories;
 using API.Services;
+using MassTransit;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using NUnit.Framework;
+using Shared.Enums;
+using Shared.Events;
 
 namespace API.Tests.Unit;
 
@@ -14,7 +17,9 @@ public class ResourceServiceTests
 {
     private Mock<IResourceRepository> _resources = null!;
     private Mock<IBookingRepository> _bookings = null!;
+    private Mock<IWaitlistRepository> _waitlist = null!;
     private Mock<ICurrentUserService> _currentUser = null!;
+    private Mock<IPublishEndpoint> _publisher = null!;
     private ResourceService _sut = null!;
     private readonly Guid _userId = Guid.NewGuid();
 
@@ -23,9 +28,21 @@ public class ResourceServiceTests
     {
         _resources = new Mock<IResourceRepository>();
         _bookings = new Mock<IBookingRepository>();
+        _waitlist = new Mock<IWaitlistRepository>();
         _currentUser = new Mock<ICurrentUserService>();
+        _publisher = new Mock<IPublishEndpoint>();
         _currentUser.SetupGet(x => x.UserId).Returns(_userId);
-        _sut = new ResourceService(_resources.Object, _bookings.Object, _currentUser.Object, NullLogger<ResourceService>.Instance);
+        _bookings.Setup(x => x.GetActiveByResourceIdAsync(It.IsAny<Guid>(), It.IsAny<DateTimeOffset>()))
+            .ReturnsAsync([]);
+        _publisher.Setup(x => x.Publish(It.IsAny<object>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        _sut = new ResourceService(
+            _resources.Object,
+            _bookings.Object,
+            _waitlist.Object,
+            _currentUser.Object,
+            _publisher.Object,
+            NullLogger<ResourceService>.Instance);
     }
 
     [TestCase("")]
@@ -203,5 +220,29 @@ public class ResourceServiceTests
         await _sut.DeleteResource(resource.Id);
 
         _resources.Verify(x => x.DeleteAsync(resource.Id), Times.Once);
+        _waitlist.Verify(x => x.CancelAllWaitingByResourceIdAsync(resource.Id), Times.Once);
+        _bookings.Verify(x => x.CancelActiveByResourceIdAsync(It.IsAny<Guid>(), It.IsAny<DateTimeOffset>()), Times.Never);
+        _publisher.Verify(x => x.Publish(It.IsAny<object>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Test]
+    public async Task DeleteResource_WhenOwnedAndHasActiveBookings_CancelsBookingsWaitlistAndPublishesEvents()
+    {
+        var resource = new BookableResource(_userId, "Room A");
+        var booking1 = new API.Entities.Booking(resource.Id, _userId, DateTimeOffset.UtcNow.AddHours(1), DateTimeOffset.UtcNow.AddHours(2));
+        var booking2 = new API.Entities.Booking(resource.Id, Guid.NewGuid(), DateTimeOffset.UtcNow.AddHours(3), DateTimeOffset.UtcNow.AddHours(4));
+        _resources.Setup(x => x.GetByIdAsync(resource.Id)).ReturnsAsync(resource);
+        _bookings.Setup(x => x.GetActiveByResourceIdAsync(resource.Id, It.IsAny<DateTimeOffset>()))
+            .ReturnsAsync([booking1, booking2]);
+
+        await _sut.DeleteResource(resource.Id);
+
+        _resources.Verify(x => x.DeleteAsync(resource.Id), Times.Once);
+        _waitlist.Verify(x => x.CancelAllWaitingByResourceIdAsync(resource.Id), Times.Once);
+        _bookings.Verify(x => x.CancelActiveByResourceIdAsync(resource.Id, It.IsAny<DateTimeOffset>()), Times.Once);
+        _publisher.Verify(x => x.Publish(It.IsAny<BookingCancelledEvent>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
+        _publisher.Verify(x => x.Publish(
+            It.Is<BookingStatusChangedEvent>(e => e.Status == BookingStatus.Cancelled),
+            It.IsAny<CancellationToken>()), Times.Exactly(2));
     }
 }

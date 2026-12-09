@@ -31,5 +31,8 @@ public static class BookingMetrics
     public static void BookingCancelledByUser() =>
         Cancelled.Add(1, new KeyValuePair<string, object?>("reason", "user"));
 
+    public static void BookingCancelledByResourceDeletion() =>
+        Cancelled.Add(1, new KeyValuePair<string, object?>("reason", "resource_deleted"));
+
     public static void BookingConflict() => Conflicts.Add(1);
 }

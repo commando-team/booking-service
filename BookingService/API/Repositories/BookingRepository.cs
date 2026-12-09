@@ -56,6 +56,29 @@ public class BookingRepository(IMongoDatabase db) : IBookingRepository
             .ToListAsync();
     }
 
+    public async Task<IReadOnlyList<Booking>> GetActiveByResourceIdAsync(Guid resourceId, DateTimeOffset activeAfter)
+    {
+        return await _collection.Find(b =>
+            b.ResourceId == resourceId &&
+            b.Status != BookingStatus.Cancelled &&
+            b.Status != BookingStatus.AutoCancelled &&
+            b.To > activeAfter
+        ).ToListAsync();
+    }
+
+    public async Task CancelActiveByResourceIdAsync(Guid resourceId, DateTimeOffset activeAfter)
+    {
+        var filter = Builders<Booking>.Filter.And(
+            Builders<Booking>.Filter.Eq(b => b.ResourceId, resourceId),
+            Builders<Booking>.Filter.Ne(b => b.Status, BookingStatus.Cancelled),
+            Builders<Booking>.Filter.Ne(b => b.Status, BookingStatus.AutoCancelled),
+            Builders<Booking>.Filter.Gt(b => b.To, activeAfter)
+        );
+
+        var update = Builders<Booking>.Update.Set(b => b.Status, BookingStatus.Cancelled);
+        await _collection.UpdateManyAsync(filter, update);
+    }
+
     public async Task UpdateStatusAsync(Guid bookingId, BookingStatus status)
     {
         var update = Builders<Booking>.Update.Set(b => b.Status, status);

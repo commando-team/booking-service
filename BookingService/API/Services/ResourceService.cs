@@ -4,13 +4,19 @@ using API.Entities;
 using API.Exceptions;
 using API.Interfaces;
 using API.Repositories;
+using API.Telemetry;
+using MassTransit;
+using Shared.Enums;
+using Shared.Events;
 
 namespace API.Services;
 
 public class ResourceService(
     IResourceRepository resourceRepository,
     IBookingRepository bookingRepository,
+    IWaitlistRepository waitlistRepository,
     ICurrentUserService currentUserService,
+    IPublishEndpoint publishEndpoint,
     ILogger<ResourceService> logger
 ) : IResourceService
 {
@@ -112,8 +118,41 @@ public class ResourceService(
         }
 
         await resourceRepository.DeleteAsync(resourceId);
+        await waitlistRepository.CancelAllWaitingByResourceIdAsync(resourceId);
 
-        logger.LogInformation("Resource {ResourceId} deleted by user {UserId}", resourceId, currentUserService.UserId);
+        var now = DateTimeOffset.UtcNow;
+        var activeBookings = await bookingRepository.GetActiveByResourceIdAsync(resourceId, now);
+
+        if (activeBookings.Count > 0)
+        {
+            await bookingRepository.CancelActiveByResourceIdAsync(resourceId, now);
+
+            foreach (var booking in activeBookings)
+            {
+                BookingMetrics.BookingCancelledByResourceDeletion();
+
+                await publishEndpoint.Publish(new BookingCancelledEvent(
+                    booking.Id,
+                    booking.ResourceId,
+                    booking.UserId,
+                    booking.From,
+                    booking.To,
+                    now)
+                );
+
+                await publishEndpoint.Publish(new BookingStatusChangedEvent(
+                    booking.Id,
+                    booking.ResourceId,
+                    booking.UserId,
+                    BookingStatus.Cancelled,
+                    now)
+                );
+            }
+        }
+
+        logger.LogInformation(
+            "Resource {ResourceId} deleted by user {UserId}. Cancelled {BookingCount} active booking(s).",
+            resourceId, currentUserService.UserId, activeBookings.Count);
     }
 
     private static void ValidateName(string name)

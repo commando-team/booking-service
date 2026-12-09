@@ -24,5 +24,7 @@ public interface IWaitlistRepository
 
     Task UpdateStatusAsync(Guid id, WaitlistStatus status);
 
+    Task CancelAllWaitingByResourceIdAsync(Guid resourceId);
+
     Task<bool> TryMarkAsFulfilledAsync(Guid id, Guid bookingId);
 }

@@ -1,6 +1,7 @@
 using API.Entities;
 using API.Exceptions;
 using API.Interfaces;
+using API.Repositories;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,6 +16,13 @@ public sealed class ApiWebApplicationFactory : WebApplicationFactory<Program>
         builder.UseEnvironment("Testing");
         builder.ConfigureServices(services =>
         {
+            var indexInitializer = services.FirstOrDefault(
+                d => d.ImplementationType == typeof(MongoIndexInitializer));
+            if (indexInitializer is not null)
+            {
+                services.Remove(indexInitializer);
+            }
+
             services.RemoveAll<IAuthService>();
             services.AddSingleton<IAuthService, TestAuthService>();
         });

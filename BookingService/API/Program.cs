@@ -164,6 +164,7 @@ builder.Services.AddScoped<IBookingRepository, BookingRepository>();
 var connectionString = builder.Configuration.GetConnectionString("Mongo")
                        ?? "mongodb://localhost:27017";
 builder.Services.AddSingleton(new MongoClient(connectionString).GetDatabase("booking-service"));
+builder.Services.AddHostedService<MongoIndexInitializer>();
 
 builder.Services.AddMassTransit(x =>
 {

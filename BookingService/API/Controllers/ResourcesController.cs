@@ -28,14 +28,25 @@ public class ResourcesController(IResourceService resourceService) : ControllerB
     [HttpPost]
     public async Task<IActionResult> CreateResource([FromBody] CreateResourceRequest request)
     {
-        var id = await resourceService.CreateResource(request.Name);
+        var id = await resourceService.CreateResource(
+            request.Name,
+            request.WorkStartMinute,
+            request.WorkEndMinute,
+            request.AllowWeekends,
+            request.BufferMinutes);
         return CreatedAtRoute(nameof(GetResourceById), new { id }, id);
     }
 
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> UpdateResource(Guid id, [FromBody] UpdateResourceRequest request)
     {
-        await resourceService.UpdateResource(id, request.Name);
+        await resourceService.UpdateResource(
+            id,
+            request.Name,
+            request.WorkStartMinute,
+            request.WorkEndMinute,
+            request.AllowWeekends,
+            request.BufferMinutes);
         return NoContent();
     }
 

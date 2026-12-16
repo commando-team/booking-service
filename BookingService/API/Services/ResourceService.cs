@@ -50,7 +50,11 @@ public class ResourceService(
             r.Id,
             r.Name,
             r.OwnerId,
-            bookingsGrouped.TryGetValue(r.Id, out var slots) ? slots : []
+            bookingsGrouped.TryGetValue(r.Id, out var slots) ? slots : [],
+            r.WorkStartMinute,
+            r.WorkEndMinute,
+            r.AllowWeekends,
+            r.BufferMinutes
         )).ToList();
 
         var totalPages = (int)Math.Ceiling((double)totalCount / filter.PageSize);
@@ -70,14 +74,33 @@ public class ResourceService(
         var bookings = await bookingRepository.GetActiveBookingsByResourceIdsAsync([resourceId], now, weekAhead);
         var slots = bookings.Select(b => new BookedTimeSlotResponse(b.Id, b.From, b.To)).ToList();
 
-        return new GetResourceResponse(resource.Id, resource.Name, resource.OwnerId, slots);
+        return new GetResourceResponse(
+            resource.Id,
+            resource.Name,
+            resource.OwnerId,
+            slots,
+            resource.WorkStartMinute,
+            resource.WorkEndMinute,
+            resource.AllowWeekends,
+            resource.BufferMinutes);
     }
 
-    public async Task<Guid> CreateResource(string name)
+    public async Task<Guid> CreateResource(
+        string name,
+        int workStartMinute = 0,
+        int workEndMinute = 1440,
+        bool allowWeekends = true,
+        int bufferMinutes = 0)
     {
-        ValidateName(name);
+        ValidateResourceParams(name, workStartMinute, workEndMinute, bufferMinutes);
 
-        var resource = new BookableResource(currentUserService.UserId, name.Trim());
+        var resource = new BookableResource(
+            currentUserService.UserId,
+            name.Trim(),
+            workStartMinute,
+            workEndMinute,
+            allowWeekends,
+            bufferMinutes);
         await resourceRepository.AddAsync(resource);
 
         logger.LogInformation("Resource {ResourceId} ('{ResourceName}') created by user {UserId}", resource.Id, resource.Name, currentUserService.UserId);
@@ -85,9 +108,15 @@ public class ResourceService(
         return resource.Id;
     }
 
-    public async Task UpdateResource(Guid resourceId, string name)
+    public async Task UpdateResource(
+        Guid resourceId,
+        string name,
+        int workStartMinute = 0,
+        int workEndMinute = 1440,
+        bool allowWeekends = true,
+        int bufferMinutes = 0)
     {
-        ValidateName(name);
+        ValidateResourceParams(name, workStartMinute, workEndMinute, bufferMinutes);
 
         var resource = await resourceRepository.GetByIdAsync(resourceId);
         if (resource is null)
@@ -99,7 +128,7 @@ public class ResourceService(
             throw new ForbiddenException("You are not authorized to update this resource.");
         }
 
-        resource.Update(name.Trim());
+        resource.Update(name.Trim(), workStartMinute, workEndMinute, allowWeekends, bufferMinutes);
         await resourceRepository.UpdateAsync(resource);
 
         logger.LogInformation("Resource {ResourceId} updated to '{ResourceName}' by user {UserId}", resourceId, resource.Name, currentUserService.UserId);
@@ -155,9 +184,22 @@ public class ResourceService(
             resourceId, currentUserService.UserId, activeBookings.Count);
     }
 
-    private static void ValidateName(string name)
+    private static void ValidateResourceParams(
+        string name,
+        int workStartMinute,
+        int workEndMinute,
+        int bufferMinutes)
     {
         if (string.IsNullOrWhiteSpace(name))
             throw new BadRequestException("Resource name cannot be empty.");
+
+        if (workStartMinute < 0 || workStartMinute >= 1440)
+            throw new BadRequestException("Work start minute must be between 0 and 1439.");
+
+        if (workEndMinute <= workStartMinute || workEndMinute > 1440)
+            throw new BadRequestException("Work end minute must be greater than start minute and at most 1440.");
+
+        if (bufferMinutes < 0 || bufferMinutes > 120)
+            throw new BadRequestException("Buffer minutes must be between 0 and 120.");
     }
 }

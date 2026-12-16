@@ -96,6 +96,24 @@ public sealed class AuthServiceTests
     }
 
     [Test]
+    public void Authenticate_WhenConcurrentRegistrationHitsDuplicateKey_PropagatesConflict()
+    {
+        const string username = "alice";
+        const string password = "secret";
+
+        _users.Setup(x => x.GetByUsernameAsync(username)).ReturnsAsync((User?)null);
+        _passwordHasher.Setup(x => x.Hash(password)).Returns("hashed-secret");
+        _users.Setup(x => x.AddAsync(It.IsAny<User>()))
+            .ThrowsAsync(new ConflictException("User already exists."));
+
+        Assert.That(
+            async () => await _sut.Authenticate(username, password),
+            Throws.TypeOf<ConflictException>());
+
+        _jwt.Verify(x => x.GenerateToken(It.IsAny<Guid>()), Times.Never);
+    }
+
+    [Test]
     public async Task GetUserById_WhenUserExists_ReturnsUser()
     {
         var user = new User("alice", "hash");

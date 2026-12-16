@@ -108,6 +108,27 @@ public sealed class FullStackE2ETests
     }
 
     [Test]
+    public async Task MongoIndexes_AreCreatedAndEnforceUniqueUsername()
+    {
+        var mongoConnection = $"mongodb://localhost:{_mongo.GetMappedPublicPort(27017)}";
+        var database = new MongoClient(mongoConnection).GetDatabase("booking-service");
+        var usersCollection = database.GetCollection<API.Entities.User>("users");
+
+        var indexes = await (await usersCollection.Indexes.ListAsync()).ToListAsync();
+        Assert.That(
+            indexes.Any(idx => idx["name"] == "ux_users_username" && idx["unique"].AsBoolean),
+            Is.True);
+
+        var repository = new API.Repositories.UserRepository(database);
+        var username = $"race-user-{Guid.NewGuid():N}";
+        await repository.AddAsync(new API.Entities.User(username, "hash-1"));
+
+        Assert.That(
+            async () => await repository.AddAsync(new API.Entities.User(username, "hash-2")),
+            Throws.TypeOf<API.Exceptions.ConflictException>());
+    }
+
+    [Test]
     public async Task BookingFlow_PublishesEvents_PersistsInMongo_AutoCancelsAndNotifiesSignalR()
     {
         var authResponse = await PostJsonAsync<AuthResponse>(

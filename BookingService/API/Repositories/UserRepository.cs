@@ -1,4 +1,5 @@
 ﻿using API.Entities;
+using API.Exceptions;
 using MongoDB.Driver;
 
 namespace API.Repositories;
@@ -10,7 +11,14 @@ public class UserRepository(IMongoDatabase db) : IUserRepository
 
     public async Task AddAsync(User user)
     {
-        await _collection.InsertOneAsync(user);
+        try
+        {
+            await _collection.InsertOneAsync(user);
+        }
+        catch (MongoWriteException ex) when (ex.WriteError?.Category == ServerErrorCategory.DuplicateKey)
+        {
+            throw new ConflictException($"User with username '{user.Username}' already exists.");
+        }
     }
 
     public async Task<User?> GetByUsernameAsync(string username)

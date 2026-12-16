@@ -21,6 +21,15 @@ public class BookingRepository(IMongoDatabase db) : IBookingRepository
             .ToListAsync();
     }
 
+    public async Task<long> CountActiveByUserIdAsync(Guid userId, DateTimeOffset activeAfter)
+    {
+        return await _collection.CountDocumentsAsync(b =>
+            b.UserId == userId &&
+            b.Status != BookingStatus.Cancelled &&
+            b.Status != BookingStatus.AutoCancelled &&
+            b.To > activeAfter);
+    }
+
     public async Task AddAsync(Booking booking)
     {
         await _collection.InsertOneAsync(booking);
@@ -29,6 +38,22 @@ public class BookingRepository(IMongoDatabase db) : IBookingRepository
     public async Task<Booking?> GetByTimeSpanAsync(Guid resourceId, DateTimeOffset from, DateTimeOffset to)
     {
         return await _collection.Find(b =>
+            b.ResourceId == resourceId &&
+            b.Status != BookingStatus.Cancelled &&
+            b.Status != BookingStatus.AutoCancelled &&
+            b.From < to &&
+            b.To > from
+        ).FirstOrDefaultAsync();
+    }
+
+    public async Task<Booking?> GetByTimeSpanExcludingAsync(
+        Guid resourceId,
+        DateTimeOffset from,
+        DateTimeOffset to,
+        Guid excludeBookingId)
+    {
+        return await _collection.Find(b =>
+            b.Id != excludeBookingId &&
             b.ResourceId == resourceId &&
             b.Status != BookingStatus.Cancelled &&
             b.Status != BookingStatus.AutoCancelled &&
@@ -82,6 +107,12 @@ public class BookingRepository(IMongoDatabase db) : IBookingRepository
     public async Task UpdateStatusAsync(Guid bookingId, BookingStatus status)
     {
         var update = Builders<Booking>.Update.Set(b => b.Status, status);
+        await _collection.UpdateOneAsync(b => b.Id == bookingId, update);
+    }
+
+    public async Task UpdateEndTimeAsync(Guid bookingId, DateTimeOffset newTo)
+    {
+        var update = Builders<Booking>.Update.Set(b => b.To, newTo);
         await _collection.UpdateOneAsync(b => b.Id == bookingId, update);
     }
 

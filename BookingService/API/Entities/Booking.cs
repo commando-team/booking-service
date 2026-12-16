@@ -42,4 +42,9 @@ public class Booking
     {
         Status = BookingStatus.Cancelled;
     }
+
+    public void UpdateEndTime(DateTimeOffset newTo)
+    {
+        To = newTo;
+    }
 }

@@ -39,6 +39,20 @@ public class BookingsController(IBookingService bookingService) : ControllerBase
         return Ok();
     }
 
+    [HttpPost("{id:guid}/checkout")]
+    public async Task<IActionResult> CheckOutBooking(Guid id)
+    {
+        await bookingService.CheckOutBooking(id);
+        return Ok();
+    }
+
+    [HttpPost("{id:guid}/extend")]
+    public async Task<IActionResult> ExtendBooking(Guid id, [FromBody] ExtendBookingRequest request)
+    {
+        await bookingService.ExtendBooking(id, request.AdditionalMinutes);
+        return Ok();
+    }
+
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> CancelBooking(Guid id)
     {

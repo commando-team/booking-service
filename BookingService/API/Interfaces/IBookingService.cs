@@ -13,4 +13,8 @@ public interface IBookingService
     Task ConfirmBooking(Guid bookingId);
 
     Task CancelBooking(Guid bookingId);
+
+    Task CheckOutBooking(Guid bookingId);
+
+    Task ExtendBooking(Guid bookingId, int additionalMinutes);
 }
